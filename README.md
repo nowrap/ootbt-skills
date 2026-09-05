@@ -8,7 +8,9 @@ compatible agent harnesses.
 ### `ootbt-dual-judge-markdown-review`
 
 Challenges plans, implementation reports, and factual Markdown with two fresh, mutually blind
-judges.
+judges. Judge A refreshes the catalog through the selected Codex runtime and resolves its newest
+available Astra model; Judge B
+uses the moving `fable` alias. Neither model family is pinned to a fixed version by default.
 
 Modes:
 

@@ -1,13 +1,13 @@
 ---
 name: ootbt-dual-judge-markdown-review
 description: Use to challenge plans, implementations, or factual Markdown.
-version: 2.0.0
+version: 2.1.0
 author: nowrap (Out-of-the-Box Thinking)
 license: MIT
 platforms: [windows, linux, macos]
 metadata:
   hermes:
-    tags: [ootbt, dual-judge, markdown-review, sol, frontier, fable, adversarial]
+    tags: [ootbt, dual-judge, markdown-review, astra, frontier, fable, adversarial]
     related_skills: []
 ---
 
@@ -17,7 +17,7 @@ metadata:
 
 Dieser Skill führt wiederkehrende Kurzaufträge wie diese aus:
 
-> „Bitte challenge diesen Plan / diese Implementierungsdokumentation / diesen dargestellten Sachverhalt unabhängig mit SOL und Fable 5 und lege die Reviews als Judge A und B Markdown-Dateien daneben ab.“
+> „Bitte challenge diesen Plan / diese Implementierungsdokumentation / diesen dargestellten Sachverhalt unabhängig mit Astra und Fable und lege die Reviews als Judge A und B Markdown-Dateien daneben ab.“
 
 Er ist ein **eigenständiger Dual-Judge-Workflow**. Er benötigt weder `cross-review` noch dessen
 Skripte, Templates oder Parser. Zwei frische Prozesse prüfen denselben eingefrorenen Markdown-Stand
@@ -33,10 +33,16 @@ Der Laufvertrag wählt genau einen Modus:
 
 Standardbesetzung:
 
-- **Judge A:** frische, kontextisolierte `gpt-5.6-sol`-Instanz mit Reasoning-Effort `max`
-  über Codex. Der Codex-Katalog führt SOL als aktuelles „frontier agentic coding model“;
-  `frontier` ist eine Beschreibung, kein Modellalias und kein automatischer SOL-Pro-Modus;
-- **Judge B:** frische, kontextisolierte Claude-Fable-5-Instanz.
+- **Judge A:** frische, kontextisolierte Astra-Instanz. Der Runner aktualisiert den Modellkatalog
+  über den tatsächlich gewählten Codex-Pfad, wählt daraus dynamisch den neuesten verfügbaren
+  Astra-Slug und verwendet
+  Reasoning-Effort `max`;
+- **Judge B:** frische, kontextisolierte Claude-Fable-Instanz über den beweglichen Alias `fable`.
+
+Astra wird aus dem live aktualisierten Codex-Katalog gewählt; Fable verwendet den beweglichen Alias `fable`.
+Beide Pfade müssen bei jedem Lauf auf die jeweils neueste freigeschaltete Modellversion auflösen.
+Keine konkrete Astra- oder Fable-Versionskennung wird als Standard festgeschrieben. Angeforderte
+Auswahl und tatsächlich gemeldetes canonical model werden getrennt erfasst.
 
 Die Buchstabenzuordnung bleibt standardmäßig stabil. Wenn der Nutzer Anonymität oder zufällige
 Zuordnung verlangt, wird sie vor Start zufällig festgelegt und erst nach beiden Läufen offengelegt.
@@ -58,7 +64,7 @@ Primäre Anwendungsfälle:
 
 Typische Formulierungen:
 
-- „challenge diesen Plan unabhängig mit SOL und Fable 5“;
+- „challenge diesen Plan unabhängig mit Astra und Fable“;
 - „prüfe diese Implementierung mit Judge A und B“;
 - „stimmt der hier dargestellte Sachverhalt?“;
 - „lege zwei unabhängige Markdown-Reviews daneben“;
@@ -191,31 +197,34 @@ Closure-Matrix. Nicht vermischen.
 ### 4. Preflight
 
 - `codex --version` und `claude --version` erfassen.
-- **Windows-Capability-Auswahl:** Der SOL-Runner prüft vor jedem Lauf zuerst, ob WSL, eine
+- **Windows-Capability-Auswahl:** Der Astra-Runner prüft vor jedem Lauf zuerst, ob WSL, eine
   erreichbare Distribution, ein gemappter Repository-/Promptpfad, Node (einschließlich NVM) und
-  natives Linux-Codex verfügbar sind. Bei vollständiger Capability läuft SOL direkt in WSL mit der
+  natives Linux-Codex samt mindestens einem unterstützten Astra-Katalogeintrag verfügbar sind. Bei
+  vollständiger Capability läuft Astra direkt in WSL mit der
   Linux-Read-only-Sandbox; andernfalls verwendet er natives Windows-Codex.
 - Die Pfadabbildung erfolgt über `WSLENV`/WSL-Pfadtranslation, nicht durch fest verdrahtetes
-  Ersetzen von Laufwerksbuchstaben. `SOL_WSL_DISTRO` darf optional eine Distribution festlegen.
+  Ersetzen von Laufwerksbuchstaben. `ASTRA_WSL_DISTRO` darf optional eine Distribution festlegen.
 - Sobald WSL ausgewählt ist, führt ein Auth-, Provider-, Modell-, Effort- oder Preflightfehler zum
   harten Abbruch. Nach einem solchen Laufzeitfehler niemals still auf natives Windows wechseln.
 - Weder im WSL- noch im nativen Pfad ist ein automatischer
   `dangerously-bypass-approvals-and-sandbox`-Fallback zulässig.
-- SOL über exakt den späteren Providerpfad, den Modellnamen `gpt-5.6-sol` und
-  `model_reasoning_effort=max` smoke-testen.
-- Der SOL-Runner führt diesen Smoke-Test bei jedem Aufruf unmittelbar vor dem eigentlichen
+- Astra über exakt den späteren Providerpfad, den unmittelbar zuvor aus dessen live aktualisiertem Codex-Katalog
+  aufgelösten neuesten Astra-Slug und `model_reasoning_effort=max` smoke-testen.
+- Der Astra-Runner führt diesen Smoke-Test bei jedem Aufruf unmittelbar vor dem eigentlichen
   Judge-Lauf selbst aus. Ein früherer erfolgreicher Test oder ein Modellkatalog ersetzt ihn nicht.
 - Der Smoke-Test muss einen terminal abgeschlossenen Codex-Turn und den exakten Marker
-  `SOL_MAX_AVAILABLE` liefern. Auth-, Provider-, Rollout-, Quota-, Modell- und Effortfehler brechen den
-  SOL-Pfad vor dem Judge-Prompt ab.
-- Bei nicht verfügbarem SOL/max nicht still auf einen schwächeren Effort oder ein anderes Modell
+  `ASTRA_LATEST_AVAILABLE` liefern. Auth-, Provider-, Rollout-, Quota-, Modell- und Effortfehler brechen den
+  Astra-Pfad vor dem Judge-Prompt ab.
+- Bei nicht verfügbarem Astra/max nicht still auf einen schwächeren Effort oder ein anderes Modell
   fallen. Nur nach ausdrücklicher Nutzerfreigabe mit offengelegter Ersatzbesetzung neu starten.
-- Fable-Alias live testen; `fable-5` nicht dauerhaft als gültig annehmen.
+- Die Astra-Auswahl aus dem aktuellen Codex-Katalog und den beweglichen Alias `fable` live testen;
+  die jeweils aufgelösten canonical models erfassen und keine konkrete Versionskennung dauerhaft
+  als Standard annehmen.
 - Canonical Model aus strukturierter Telemetrie erfassen.
 - Eigene Skripte dieses Skills auf Vorhandensein prüfen.
 
 ```bash
-CODEX_MODEL=gpt-5.6-sol CODEX_REASONING_EFFORT=max bash scripts/run-sol-judge.sh \
+bash scripts/run-astra-judge.sh \
   <repo-root> <prompt-a.md> <staging-a.md>
 
 FABLE_MODEL=fable bash scripts/run-fable-judge.sh \
@@ -223,14 +232,15 @@ FABLE_MODEL=fable bash scripts/run-fable-judge.sh \
 ```
 
 Unter Windows ist WSL bei vollständiger Capability der Primärpfad und kein Fehler-Fallback. Fehlt
-WSL, Node oder natives Linux-Codex bereits im Capability-Check, darf der Runner natives
+WSL, Node, natives Linux-Codex oder ein unterstützter Astra-Katalogeintrag bereits im
+Capability-Check, darf der Runner natives
 Windows-Codex mit normaler Read-only-Sandbox verwenden. Scheitert dagegen ein bereits ausgewählter
 WSL-Pfad oder die native Windows-Sandbox beim Preflight, Output archivieren und hart abbrechen;
 keinen Sandbox-Bypass starten und fehlgeschlagene Checks nie als ausgeführt umformulieren.
 
 **Fertig, wenn:** Beide Modellpfade strukturiert abgeschlossene Smoke-Tests liefern, unter Windows
 die gewählte Ausführungsumgebung (`wsl` oder `native`) samt Capability-Status in der Telemetrie
-steht und der SOL/max-Preflight zum unmittelbar folgenden Judge-Aufruf gehört.
+steht und der Astra/max-Preflight zum unmittelbar folgenden Judge-Aufruf gehört.
 
 ### 5. Judges parallel starten
 
@@ -275,7 +285,7 @@ Zusätzlich prüfen:
 - `path:line`-Anker existieren am genannten Ref;
 - Toolfehler/Permission-Denials widersprechen keinem behaupteten Beleg;
 - Fable-Telemetrie nennt canonical Hauptmodell; Hilfsmodelle offenlegen, nicht als Stimme zählen;
-- SOL-Telemetrie bestätigt abgeschlossenen frischen Thread sowie Ausführungsumgebung und
+- Astra-Telemetrie bestätigt abgeschlossenen frischen Thread sowie Ausführungsumgebung und
   Capability-Status; ein WSL-Lauf nennt zusätzlich Distribution, Kernel, Node-, Codex-Version und
   gemappten Repositorypfad.
 
@@ -342,7 +352,7 @@ reproduziert und jede Änderung der neuen Version vollständig auf den Vertrag z
 
 Nennen: Zielpfade, Judge-/Modellzuordnung, canonical models, jeweiliges Gesamturteil, zentrale
 Übereinstimmungen, Dissens, Quellhash, Berichtshashes, Retries, Titelbereinigungen,
-Hilfsmodellnutzung, SOL-Ausführungsumgebung (`wsl`/`native`) samt Capability-/Versionsdaten und
+Hilfsmodellnutzung, Astra-Ausführungsumgebung (`wsl`/`native`) samt Capability-/Versionsdaten und
 `UNBEKANNT` gebliebene Prüfungen. Keine Synthese erfinden.
 
 ## Berichtsschema
@@ -446,14 +456,18 @@ SKILL.md
 templates/judge-prompt.md
 templates/consolidation-evaluator-prompt.md
 templates/reviser-prompt.md
-scripts/run-sol-judge.sh
-scripts/run-sol-codex-wsl.sh
+scripts/run-astra-judge.sh
+scripts/run-astra-codex-wsl.sh
 scripts/run-fable-judge.sh
+scripts/resolve-latest-astra.py
 scripts/check-codex-preflight.py
 scripts/parse-agent-output.py
 scripts/validate-report.py
 scripts/validate-revision.py
 ```
+
+Die bisherigen Namen `run-sol-judge.sh` und `run-sol-codex-wsl.sh` bleiben als warnende
+Kompatibilitäts-Wrapper erhalten und delegieren unverändert an die Astra-Runner.
 
 Keine Datei importiert oder referenziert einen anderen Skill.
 
@@ -469,7 +483,7 @@ Keine Datei importiert oder referenziert einen anderen Skill.
 8. Dissens glätten → unverändert ausliefern.
 9. Ungetrackte Quelle ändert sich → bei „aktuellste Revision“ beide neu starten.
 10. Fremde Änderungen beanspruchen → Status vorher/nachher vergleichen.
-11. SOL/max nur aus Katalog/Alt-Lauf ableiten → bei jedem Runner-Aufruf live preflighten und bei
+11. Astra/max nur aus Katalog/Alt-Lauf ableiten → bei jedem Runner-Aufruf live preflighten und bei
     Fehlschlag ohne stillen Fallback abbrechen.
 12. Internen Snapshotpfad als Provenienz abdrucken → öffentliche Quellenbezeichnung verwenden;
     Validator muss jeden `.handoff`-Treffer vor Publikation ablehnen.
@@ -487,14 +501,14 @@ Keine Datei importiert oder referenziert einen anderen Skill.
 - [ ] Bytegleicher Snapshot mit SHA-256, Byte- und Zeilenzahl vorhanden.
 - [ ] Prompts unterscheiden sich sachlich nur in Judge-ID und H1.
 - [ ] Alte Judge-Berichte sind für frische Challenges ausgeschlossen.
-- [ ] SOL mit Reasoning-Effort `max` und Fable liefen frisch und isoliert.
-- [ ] Unter Windows wurde die WSL-Capability vor dem SOL-Preflight geprüft; bei vorhandener WSL-,
-      Node-, Codex- und Pfad-Capability lief SOL direkt in WSL.
-- [ ] SOL-Telemetrie nennt Ausführungsumgebung und Capability-Status; bei WSL zusätzlich
+- [ ] Astra mit Reasoning-Effort `max` und Fable liefen frisch und isoliert.
+- [ ] Unter Windows wurde die WSL-Capability vor dem Astra-Preflight geprüft; bei vorhandener WSL-,
+      Node-, Codex-, Astra-Katalog- und Pfad-Capability lief Astra direkt in WSL.
+- [ ] Astra-Telemetrie nennt Ausführungsumgebung und Capability-Status; bei WSL zusätzlich
       Distribution, Kernel, Node-, Codex-Version und gemappten Repo-Pfad.
-- [ ] Kein SOL-Lauf verwendete einen automatischen Sandbox-Bypass oder wechselte nach einem
+- [ ] Kein Astra-Lauf verwendete einen automatischen Sandbox-Bypass oder wechselte nach einem
       WSL-Provider-/Auth-/Modell-/Effortfehler still auf Windows.
-- [ ] SOL/max-Preflight lief unmittelbar davor über denselben Modell- und Providerpfad erfolgreich.
+- [ ] Astra/max-Preflight lief unmittelbar davor über denselben Modell- und Providerpfad erfolgreich.
 - [ ] Beide lasen denselben Snapshot und dieselben Refs.
 - [ ] Rawoutput/Telemetrie liegen nur im Handoff.
 - [ ] Canonical models und terminaler Abschluss geprüft.

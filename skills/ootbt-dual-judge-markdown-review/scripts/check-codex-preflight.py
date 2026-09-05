@@ -6,7 +6,7 @@ import json
 import sys
 from pathlib import Path
 
-MARKER = "SOL_MAX_AVAILABLE"
+MARKER = "ASTRA_LATEST_AVAILABLE"
 
 
 def main() -> int:
@@ -40,14 +40,14 @@ def main() -> int:
             ):
                 messages.append(item["text"])
     except (OSError, ValueError) as error:
-        print(f"ERROR: SOL preflight unreadable: {error}", file=sys.stderr)
+        print(f"ERROR: Astra preflight unreadable: {error}", file=sys.stderr)
         return 64
 
     if not completed:
-        print("ERROR: SOL preflight has no turn.completed event", file=sys.stderr)
+        print("ERROR: Astra preflight has no turn.completed event", file=sys.stderr)
         return 65
     if not messages or messages[-1].strip() != MARKER:
-        print("ERROR: SOL preflight returned no exact availability marker", file=sys.stderr)
+        print("ERROR: Astra preflight returned no exact availability marker", file=sys.stderr)
         return 66
     return 0
 

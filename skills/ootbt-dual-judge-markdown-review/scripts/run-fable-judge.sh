@@ -2,6 +2,7 @@
 set -euo pipefail
 if [ "$#" -ne 2 ]; then echo "Usage: $0 <prompt-file> <result-file>" >&2; exit 2; fi
 PROMPT="$1"; RESULT="$2"; MODEL="${FABLE_MODEL:-fable}"
+[ "$MODEL" = "fable" ] || echo "INFO: explicit Fable override '$MODEL' requested; default latest-version behavior is disabled for this run" >&2
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; PARSER="$DIR/parse-agent-output.py"
 if command -v cygpath >/dev/null 2>&1; then PARSER_FOR_PYTHON="$(cygpath -w "$PARSER")"; else PARSER_FOR_PYTHON="$PARSER"; fi
 RAW="$RESULT.raw.json"; METRICS="$RESULT.metrics.json"

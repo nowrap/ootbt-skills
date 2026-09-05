@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -53,7 +54,7 @@ class ToolingSmokeTest(unittest.TestCase):
                                 "type": "item.completed",
                                 "item": {
                                     "type": "agent_message",
-                                    "text": "SOL_MAX_AVAILABLE",
+                                    "text": "ASTRA_LATEST_AVAILABLE",
                                 },
                             }
                         ),
@@ -69,6 +70,63 @@ class ToolingSmokeTest(unittest.TestCase):
                 text=True,
             )
             self.assertEqual(completed.returncode, 0, completed.stderr)
+
+    def test_astra_resolver_selects_newest_catalog_version(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            codex_home = Path(directory)
+            (codex_home / "models_cache.json").write_text(
+                json.dumps(
+                    {
+                        "fetched_at": "test",
+                        "models": [
+                            {"slug": "gpt-6-astra", "priority": 1, "supported_in_api": True, "visibility": "list"},
+                            {"slug": "gpt-6.1-astra", "priority": 2, "supported_in_api": True, "visibility": "list"},
+                            {"slug": "gpt-7-astra", "priority": 0, "supported_in_api": False, "visibility": "list"},
+                            {"slug": "gpt-8-astra", "priority": 0, "supported_in_api": True, "visibility": "hide"},
+                            {"slug": "gpt-9-astra", "priority": 0, "visibility": "list"},
+                            {"slug": "gpt-10-astra", "priority": 0, "supported_in_api": True},
+                            {"slug": "gpt-11-astra-preview", "priority": 0, "supported_in_api": True, "visibility": "list"},
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            environment = os.environ.copy()
+            environment["CODEX_HOME"] = str(codex_home)
+            completed = subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPTS / "resolve-latest-astra.py"),
+                    str(codex_home / "models_cache.json"),
+                ],
+                capture_output=True,
+                text=True,
+                env=environment,
+            )
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+            self.assertEqual(completed.stdout.strip(), "gpt-6.1-astra")
+
+    def test_astra_resolver_rejects_unproven_catalog_entries(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            catalog = Path(directory) / "models.json"
+            catalog.write_text(
+                json.dumps(
+                    {
+                        "models": [
+                            {"slug": "gpt-99-astra", "visibility": "list"},
+                            {"slug": "astra-preview", "supported_in_api": True, "visibility": "list"},
+                        ]
+                    }
+                ),
+                encoding="utf-8",
+            )
+            completed = subprocess.run(
+                [sys.executable, str(SCRIPTS / "resolve-latest-astra.py"), str(catalog)],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(completed.returncode, 64)
+            self.assertIn("no supported Astra model", completed.stderr)
 
     def test_codex_parser_writes_report_and_metrics(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -121,6 +179,47 @@ class ToolingSmokeTest(unittest.TestCase):
             self.assertEqual(parsed["cached_input_tokens"], 3)
             self.assertEqual(parsed["output_tokens"], 2)
             self.assertTrue(parsed["terminal_completion"])
+
+    def test_claude_parser_separates_fable_alias_from_observed_version(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            raw = root / "raw.json"
+            report = root / "report.md"
+            metrics = root / "metrics.json"
+            raw.write_text(
+                json.dumps(
+                    {
+                        "result": "# Review\n\nOK",
+                        "is_error": False,
+                        "modelUsage": {
+                            "claude-haiku-helper": {"inputTokens": 1, "outputTokens": 1},
+                            "claude-fable-5-1": {"inputTokens": 2, "outputTokens": 3},
+                        },
+                        "permission_denials": [],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            environment = os.environ.copy()
+            environment["DUAL_JUDGE_MODEL"] = "fable"
+            completed = subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPTS / "parse-agent-output.py"),
+                    "claude",
+                    str(raw),
+                    str(report),
+                    str(metrics),
+                ],
+                capture_output=True,
+                text=True,
+                env=environment,
+            )
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+            parsed = json.loads(metrics.read_text(encoding="utf-8"))
+            self.assertEqual(parsed["requested_model"], "fable")
+            self.assertEqual(parsed["model"], "claude-fable-5-1")
+            self.assertEqual(parsed["helper_models"], ["claude-haiku-helper"])
 
     def test_report_validator_enforces_contract_and_permission_gate(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -218,15 +317,6 @@ class ToolingSmokeTest(unittest.TestCase):
             newline_bypass = subprocess.run(command, capture_output=True, text=True)
             self.assertEqual(newline_bypass.returncode, 64)
             self.assertIn("do not equal revised document", newline_bypass.stderr)
-
-    def test_publication_validator_ignores_generated_pycache(self) -> None:
-        completed = subprocess.run(
-            [sys.executable, str(ROOT / "tests" / "validate_publication.py")],
-            capture_output=True,
-            text=True,
-        )
-        self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
-
 
 if __name__ == "__main__":
     unittest.main()

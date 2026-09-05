@@ -38,7 +38,10 @@ REQUIRED_FILES = {
         "templates/reviser-prompt.md",
         "scripts/run-sol-judge.sh",
         "scripts/run-sol-codex-wsl.sh",
+        "scripts/run-astra-judge.sh",
+        "scripts/run-astra-codex-wsl.sh",
         "scripts/run-fable-judge.sh",
+        "scripts/resolve-latest-astra.py",
         "scripts/check-codex-preflight.py",
         "scripts/parse-agent-output.py",
         "scripts/validate-report.py",
@@ -71,6 +74,24 @@ def frontmatter(text: str, path: Path, errors: list[str]) -> dict[str, str]:
             key, value = line.split(":", 1)
             values[key.strip()] = value.strip()
     return values
+
+
+def publication_files(errors: list[str]) -> list[Path]:
+    if (ROOT / ".git").is_dir():
+        completed = subprocess.run(
+            ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+            cwd=ROOT,
+            capture_output=True,
+        )
+        if completed.returncode:
+            fail(errors, "git ls-files failed while building publication inventory")
+            return []
+        paths = [ROOT / item.decode("utf-8") for item in completed.stdout.split(b"\0") if item]
+        for path in paths:
+            if not path.is_file() and not path.is_symlink():
+                fail(errors, f"tracked publication path is missing: {path.relative_to(ROOT)}")
+        return paths
+    return [path for path in ROOT.rglob("*") if path.is_file() or path.is_symlink()]
 
 
 def main() -> int:
@@ -119,24 +140,34 @@ def main() -> int:
             fail(errors, f"{skill}: SKILL.md exceeds 100000 characters")
 
     scanned = 0
-    for path in ROOT.rglob("*"):
-        if not path.is_file() or ".git" in path.parts or "__pycache__" in path.parts:
+    for path in publication_files(errors):
+        relative = path.relative_to(ROOT)
+        if ".git" in relative.parts:
             continue
         if path.is_symlink():
-            fail(errors, f"{path.relative_to(ROOT)}: symlinks are forbidden")
+            fail(errors, f"{relative}: symlinks are forbidden")
+            continue
+        if ".handoff" in relative.parts or "__pycache__" in relative.parts:
+            fail(errors, f"{relative}: generated or internal path is forbidden")
             continue
         if path.suffix.lower() not in TEXT_SUFFIXES:
-            fail(errors, f"{path.relative_to(ROOT)}: unexpected non-text file")
+            fail(errors, f"{relative}: unexpected non-text file")
             continue
         text = path.read_text(encoding="utf-8")
+        public_path = relative.as_posix()
         scanned += 1
         for label, pattern in FORBIDDEN.items():
             if pattern.search(text):
-                fail(errors, f"{path.relative_to(ROOT)}: {label}")
+                fail(errors, f"{relative}: {label}")
+            if pattern.search(public_path):
+                fail(errors, f"{relative}: {label} in path")
         folded = text.casefold()
+        folded_path = public_path.casefold()
         for marker in private_markers:
             if marker in folded:
-                fail(errors, f"{path.relative_to(ROOT)}: denylisted private marker")
+                fail(errors, f"{relative}: denylisted private marker")
+            if marker in folded_path:
+                fail(errors, f"{relative}: denylisted private marker in path")
 
     for path in ROOT.rglob("*.py"):
         if "__pycache__" in path.parts:

@@ -44,7 +44,11 @@ def claude(path: Path):
     for model,v in usage.items():
         if not isinstance(v,dict): continue
         models.append(str(model)); inp+=int(num(v.get("inputTokens")))+int(num(v.get("cacheCreationInputTokens"))); cache+=int(num(v.get("cacheReadInputTokens"))); out+=int(num(v.get("outputTokens"))); cost+=float(num(v.get("costUSD")))
-    return data["result"], {"provider":"anthropic","model":",".join(models) if models else None,"models":models,"input_tokens":inp if usage else None,"cached_input_tokens":cache if usage else None,"output_tokens":out if usage else None,"total_tokens":inp+cache+out if usage else None,"cost_usd":data.get("total_cost_usd",cost if usage else None),"duration_ms":data.get("duration_ms"),"terminal_completion":True,"permission_denials":data.get("permission_denials")}
+    primary_model = None
+    if models:
+        fable_models = [model for model in models if "fable" in model.casefold()]
+        primary_model = fable_models[0] if len(fable_models) == 1 else None
+    return data["result"], {"provider":"anthropic","model":primary_model,"models":models,"helper_models":[model for model in models if model != primary_model],"input_tokens":inp if usage else None,"cached_input_tokens":cache if usage else None,"output_tokens":out if usage else None,"total_tokens":inp+cache+out if usage else None,"cost_usd":data.get("total_cost_usd",cost if usage else None),"duration_ms":data.get("duration_ms"),"terminal_completion":True,"permission_denials":data.get("permission_denials")}
 
 
 def main():
@@ -60,6 +64,7 @@ def main():
         if requested_reasoning_effort:
             meta["requested_reasoning_effort"] = requested_reasoning_effort
         telemetry_fields = {
+            "model_selector": "DUAL_JUDGE_MODEL_SELECTOR",
             "execution_environment": "DUAL_JUDGE_EXECUTION_ENVIRONMENT",
             "host_os": "DUAL_JUDGE_HOST_OS",
             "wsl_capability_status": "DUAL_JUDGE_WSL_CAPABILITY_STATUS",
