@@ -583,6 +583,7 @@ class ToolingSmokeTest(unittest.TestCase):
             workflow.count('python -m unittest discover -s tests -p "test_*.py" -v'),
             1,
         )
+        self.assertIn("shell: bash", workflow)
 
     def test_codex_preflight_accepts_completed_exact_marker(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

@@ -30,4 +30,5 @@ jobs:
         with:
           python-version: "3.12"
       - name: Run unit tests
+        shell: bash
         run: python -m unittest discover -s tests -p "test_*.py" -v
