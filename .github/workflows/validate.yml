@@ -31,4 +31,6 @@ jobs:
           python-version: "3.12"
       - name: Run unit tests
         shell: bash
+        env:
+          PUBLICATION_BASH: ${{ runner.os == 'Windows' && 'C:/Program Files/Git/bin/bash.exe' || 'bash' }}
         run: python -m unittest discover -s tests -p "test_*.py" -v

@@ -219,7 +219,7 @@ def main() -> int:
         compile(path.read_text(encoding="utf-8"), str(path), "exec")
     for path in ROOT.rglob("*.sh"):
         completed = subprocess.run(
-            ["bash", "-n"],
+            [os.environ.get("PUBLICATION_BASH", "bash"), "-n"],
             input=path.read_bytes(),
             capture_output=True,
         )

@@ -584,6 +584,11 @@ class ToolingSmokeTest(unittest.TestCase):
             1,
         )
         self.assertIn("shell: bash", workflow)
+        self.assertIn(
+            "PUBLICATION_BASH: ${{ runner.os == 'Windows' && "
+            "'C:/Program Files/Git/bin/bash.exe' || 'bash' }}",
+            workflow,
+        )
 
     def test_codex_preflight_accepts_completed_exact_marker(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
