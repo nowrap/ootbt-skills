@@ -3,17 +3,34 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "skills" / "ootbt-dual-judge-markdown-review" / "scripts"
+FAKE_PROVIDER = ROOT / "tests" / "fakes" / "fake_provider.py"
+FAKE_WSL = ROOT / "tests" / "fakes" / "fake_wsl.py"
+PUBLICATION_VALIDATOR = ROOT / "tests" / "validate_publication.py"
+VALIDATE_WORKFLOW = ROOT / ".github" / "workflows" / "validate.yml"
+DUAL_JUDGE_FIXTURES = ROOT / "tests" / "fixtures" / "dual-judge"
 
 
 class ToolingSmokeTest(unittest.TestCase):
+    @staticmethod
+    def isolated_publication_tree(parent: Path) -> Path:
+        destination = parent / "publication-tree"
+        shutil.copytree(
+            ROOT,
+            destination,
+            ignore=shutil.ignore_patterns(".git", ".hermes", "__pycache__"),
+        )
+        return destination
+
     @staticmethod
     def valid_report() -> str:
         sections = [
@@ -42,6 +59,530 @@ class ToolingSmokeTest(unittest.TestCase):
         return "# Test-Challenge — Judge A\n\n" + "\n\n".join(
             f"{heading}\n\n{body}" for heading, body in sections
         ) + filler + "\n"
+
+    def test_fake_provider_replays_version_fixture_and_counts_invocations(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            state = Path(directory) / "state.json"
+            command = [
+                sys.executable,
+                str(FAKE_PROVIDER),
+                "astra",
+                "version",
+                "--fixture",
+                "version-ok",
+                "--state",
+                str(state),
+            ]
+
+            first = subprocess.run(command, capture_output=True, text=True)
+            self.assertEqual(first.returncode, 0, first.stderr)
+            self.assertEqual(first.stdout, "fake-astra 1.0\n")
+            self.assertEqual(json.loads(state.read_text(encoding="utf-8")), {"invocation_count": 1})
+
+            second = subprocess.run(command, capture_output=True, text=True)
+            self.assertEqual(second.returncode, 0, second.stderr)
+            self.assertEqual(second.stdout, first.stdout)
+            self.assertEqual(json.loads(state.read_text(encoding="utf-8")), {"invocation_count": 2})
+
+    def test_fake_provider_replays_deterministic_astra_catalog_fixture(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            state = Path(directory) / "state.json"
+            completed = subprocess.run(
+                [
+                    sys.executable,
+                    str(FAKE_PROVIDER),
+                    "astra",
+                    "catalog",
+                    "--fixture",
+                    "catalog-ok",
+                    "--state",
+                    str(state),
+                ],
+                capture_output=True,
+                text=True,
+            )
+            expected_stdout = (DUAL_JUDGE_FIXTURES / "catalog-ok.json").read_text(
+                encoding="utf-8"
+            )
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+            self.assertEqual(completed.stdout, expected_stdout)
+            self.assertEqual(json.loads(state.read_text(encoding="utf-8")), {"invocation_count": 1})
+
+    def test_fake_provider_replays_terminal_astra_generation_fixture(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            state = Path(directory) / "state.json"
+            completed = subprocess.run(
+                [
+                    sys.executable,
+                    str(FAKE_PROVIDER),
+                    "astra",
+                    "generate",
+                    "--fixture",
+                    "terminal-ok",
+                    "--state",
+                    str(state),
+                ],
+                capture_output=True,
+                text=True,
+            )
+            events = [
+                {"thread_id": "fake-astra-thread", "type": "thread.started"},
+                {
+                    "item": {
+                        "text": "# Fake Review\n\nOK",
+                        "type": "agent_message",
+                    },
+                    "type": "item.completed",
+                },
+                {
+                    "type": "turn.completed",
+                    "usage": {
+                        "cached_input_tokens": 3,
+                        "input_tokens": 10,
+                        "output_tokens": 2,
+                    },
+                },
+            ]
+            expected_stdout = "".join(
+                json.dumps(event, sort_keys=True, separators=(",", ":")) + "\n"
+                for event in events
+            )
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+            self.assertEqual(completed.stdout, expected_stdout)
+            self.assertEqual(completed.stderr, "")
+            self.assertEqual(json.loads(state.read_text(encoding="utf-8")), {"invocation_count": 1})
+
+    def test_fake_provider_replays_terminal_error_fixture(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            state = Path(directory) / "state.json"
+            completed = subprocess.run(
+                [
+                    sys.executable,
+                    str(FAKE_PROVIDER),
+                    "astra",
+                    "generate",
+                    "--fixture",
+                    "terminal-error",
+                    "--state",
+                    str(state),
+                ],
+                capture_output=True,
+                text=True,
+            )
+            expected_event = {
+                "error": {"message": "fake provider terminal error"},
+                "type": "turn.failed",
+            }
+            expected_stdout = json.dumps(
+                expected_event,
+                sort_keys=True,
+                separators=(",", ":"),
+            ) + "\n"
+            self.assertEqual(completed.returncode, 42)
+            self.assertEqual(completed.stdout, expected_stdout)
+            self.assertEqual(completed.stderr, "fake provider terminal error\n")
+            self.assertEqual(json.loads(state.read_text(encoding="utf-8")), {"invocation_count": 1})
+
+    def test_fake_provider_replays_fable_native_terminal_error_fixture(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            state = Path(directory) / "state.json"
+            completed = subprocess.run(
+                [
+                    sys.executable,
+                    str(FAKE_PROVIDER),
+                    "fable",
+                    "generate",
+                    "--fixture",
+                    "terminal-error",
+                    "--state",
+                    str(state),
+                ],
+                capture_output=True,
+                text=True,
+            )
+            expected = {
+                "is_error": True,
+                "modelUsage": {
+                    "claude-fable-test": {"inputTokens": 1, "outputTokens": 0}
+                },
+                "permission_denials": [],
+                "result": "fake provider terminal error",
+            }
+            expected_stdout = json.dumps(expected, sort_keys=True, separators=(",", ":")) + "\n"
+            self.assertEqual(completed.returncode, 42)
+            self.assertEqual(completed.stdout, expected_stdout)
+            self.assertEqual(completed.stderr, "fake provider terminal error\n")
+            self.assertEqual(json.loads(state.read_text(encoding="utf-8")), {"invocation_count": 1})
+
+    def test_fake_provider_timeout_fixture_blocks_after_counting_invocation(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            state = root / "state.json"
+            ready = root / "ready"
+            command = [
+                sys.executable,
+                str(FAKE_PROVIDER),
+                "astra",
+                "generate",
+                "--fixture",
+                "timeout",
+                "--state",
+                str(state),
+                "--delay",
+                "5",
+                "--ready",
+                str(ready),
+            ]
+            process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            try:
+                deadline = time.monotonic() + 10
+                while not ready.exists() and process.poll() is None and time.monotonic() < deadline:
+                    time.sleep(0.01)
+                if not ready.exists():
+                    stdout, stderr = process.communicate(timeout=1)
+                    self.fail(f"timeout fixture never became ready: stdout={stdout!r} stderr={stderr!r}")
+                with self.assertRaises(subprocess.TimeoutExpired):
+                    process.communicate(timeout=0.2)
+            finally:
+                if process.poll() is None:
+                    process.kill()
+                process.communicate()
+            self.assertEqual(json.loads(state.read_text(encoding="utf-8")), {"invocation_count": 1})
+
+    def test_fake_provider_replays_independent_split_messages(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            state = Path(directory) / "state.json"
+            completed = subprocess.run(
+                [
+                    sys.executable,
+                    str(FAKE_PROVIDER),
+                    "astra",
+                    "generate",
+                    "--fixture",
+                    "split-message",
+                    "--state",
+                    str(state),
+                ],
+                capture_output=True,
+                text=True,
+            )
+            parsed = [json.loads(line) for line in completed.stdout.splitlines()]
+            messages = [
+                event["item"]["text"]
+                for event in parsed
+                if event.get("type") == "item.completed"
+            ]
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+            self.assertEqual(messages, ["# Fake", " Review\n\nOK"])
+            self.assertEqual(parsed[-1]["type"], "turn.completed")
+            self.assertEqual(json.loads(state.read_text(encoding="utf-8")), {"invocation_count": 1})
+
+    def test_fake_provider_replays_fable_model_mismatch_fixture(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            state = Path(directory) / "state.json"
+            completed = subprocess.run(
+                [
+                    sys.executable,
+                    str(FAKE_PROVIDER),
+                    "fable",
+                    "generate",
+                    "--fixture",
+                    "model-mismatch",
+                    "--state",
+                    str(state),
+                ],
+                capture_output=True,
+                text=True,
+            )
+            expected = {
+                "is_error": False,
+                "modelUsage": {
+                    "claude-not-fable": {"inputTokens": 1, "outputTokens": 1}
+                },
+                "permission_denials": [],
+                "result": "# Fake Review\n\nOK",
+            }
+            expected_stdout = json.dumps(expected, sort_keys=True, separators=(",", ":")) + "\n"
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+            self.assertEqual(completed.stdout, expected_stdout)
+            self.assertEqual(completed.stderr, "")
+            self.assertEqual(json.loads(state.read_text(encoding="utf-8")), {"invocation_count": 1})
+
+    def test_fake_provider_replays_fable_permission_denial_fixture(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            state = Path(directory) / "state.json"
+            completed = subprocess.run(
+                [
+                    sys.executable,
+                    str(FAKE_PROVIDER),
+                    "fable",
+                    "generate",
+                    "--fixture",
+                    "permission-denial",
+                    "--state",
+                    str(state),
+                ],
+                capture_output=True,
+                text=True,
+            )
+            expected = {
+                "is_error": False,
+                "modelUsage": {
+                    "claude-fable-test": {"inputTokens": 2, "outputTokens": 3}
+                },
+                "permission_denials": [
+                    {
+                        "input": {"file_path": "forbidden-sibling-review.md"},
+                        "tool_name": "Read",
+                        "tool_use_id": "fake-denial-1",
+                    }
+                ],
+                "result": "# Fake Review\n\nPlausible but invalid because a read was denied.",
+            }
+            expected_stdout = json.dumps(expected, sort_keys=True, separators=(",", ":")) + "\n"
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+            self.assertEqual(completed.stdout, expected_stdout)
+            self.assertEqual(completed.stderr, "")
+            self.assertEqual(json.loads(state.read_text(encoding="utf-8")), {"invocation_count": 1})
+
+    def test_fake_provider_rejects_fixture_operation_mismatch_before_counting(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            state = Path(directory) / "state.json"
+            completed = subprocess.run(
+                [
+                    sys.executable,
+                    str(FAKE_PROVIDER),
+                    "astra",
+                    "version",
+                    "--fixture",
+                    "terminal-error",
+                    "--state",
+                    str(state),
+                ],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(completed.returncode, 64)
+            self.assertIn("fixture 'terminal-error' is not valid for operation 'version'", completed.stderr)
+            self.assertEqual(completed.stdout, "")
+            self.assertFalse(state.exists())
+
+    def test_fake_provider_rejects_provider_fixture_mismatch_before_counting(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            state = Path(directory) / "state.json"
+            completed = subprocess.run(
+                [
+                    sys.executable,
+                    str(FAKE_PROVIDER),
+                    "fable",
+                    "catalog",
+                    "--fixture",
+                    "catalog-ok",
+                    "--state",
+                    str(state),
+                ],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(completed.returncode, 64)
+            self.assertEqual(
+                completed.stderr,
+                "fixture 'catalog-ok' is not valid for provider 'fable'\n",
+            )
+            self.assertEqual(completed.stdout, "")
+            self.assertFalse(state.exists())
+
+    def test_fake_provider_replays_terminal_fable_generation_fixture(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            state = Path(directory) / "state.json"
+            completed = subprocess.run(
+                [
+                    sys.executable,
+                    str(FAKE_PROVIDER),
+                    "fable",
+                    "generate",
+                    "--fixture",
+                    "fable-terminal-ok",
+                    "--state",
+                    str(state),
+                ],
+                capture_output=True,
+                text=True,
+            )
+            expected = {
+                "is_error": False,
+                "modelUsage": {
+                    "claude-fable-test": {
+                        "cacheReadInputTokens": 3,
+                        "inputTokens": 10,
+                        "outputTokens": 2,
+                    }
+                },
+                "permission_denials": [],
+                "result": "# Fake Review\n\nOK",
+            }
+            expected_stdout = json.dumps(expected, sort_keys=True, separators=(",", ":")) + "\n"
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+            self.assertEqual(completed.stdout, expected_stdout)
+            self.assertEqual(completed.stderr, "")
+            self.assertEqual(json.loads(state.read_text(encoding="utf-8")), {"invocation_count": 1})
+
+    def test_fake_wsl_executes_version_request(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            state = root / "state.json"
+            request = root / "request.json"
+            request.write_text(
+                json.dumps(
+                    {
+                        "operation": "version",
+                        "argv": [
+                            sys.executable,
+                            str(FAKE_PROVIDER),
+                            "astra",
+                            "version",
+                            "--fixture",
+                            "version-ok",
+                            "--state",
+                            str(state),
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            completed = subprocess.run(
+                [sys.executable, str(FAKE_WSL), str(request)],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+            self.assertEqual(completed.stdout, "fake-astra 1.0\n")
+            self.assertEqual(completed.stderr, "")
+            self.assertEqual(json.loads(state.read_text(encoding="utf-8")), {"invocation_count": 1})
+
+    def test_fake_wsl_rejects_unknown_operation_without_starting_child(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            state = root / "state.json"
+            request = root / "request.json"
+            request.write_text(
+                json.dumps(
+                    {
+                        "operation": "shell",
+                        "argv": [
+                            sys.executable,
+                            str(FAKE_PROVIDER),
+                            "astra",
+                            "version",
+                            "--fixture",
+                            "version-ok",
+                            "--state",
+                            str(state),
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            completed = subprocess.run(
+                [sys.executable, str(FAKE_WSL), str(request)],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(completed.returncode, 64)
+            self.assertEqual(completed.stdout, "")
+            self.assertEqual(completed.stderr, "unsupported fake WSL operation: shell\n")
+            self.assertFalse(state.exists())
+
+    def test_fake_wsl_rejects_malformed_request_json(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            request = Path(directory) / "request.json"
+            request.write_text("{\n", encoding="utf-8")
+            completed = subprocess.run(
+                [sys.executable, str(FAKE_WSL), str(request)],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(completed.returncode, 64)
+            self.assertEqual(completed.stdout, "")
+            self.assertEqual(completed.stderr, "invalid fake WSL request JSON\n")
+
+    def test_publication_validator_accepts_approved_dual_judge_json_fixtures(self) -> None:
+        completed = subprocess.run(
+            [sys.executable, str(PUBLICATION_VALIDATOR)],
+            capture_output=True,
+            text=True,
+            cwd=ROOT,
+        )
+        self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
+
+    def test_publication_validator_rejects_json_outside_approved_locations(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = self.isolated_publication_tree(Path(directory))
+            unapproved = root / "tests" / "not-approved.json"
+            unapproved.write_text("{}\n", encoding="utf-8")
+            completed = subprocess.run(
+                [sys.executable, str(root / "tests" / "validate_publication.py")],
+                capture_output=True,
+                text=True,
+                cwd=root,
+            )
+        self.assertEqual(completed.returncode, 1)
+        rejected_path = str(Path("tests") / "not-approved.json")
+        self.assertIn(f"{rejected_path}: unexpected non-text file", completed.stdout)
+
+    def test_publication_validator_rejects_malformed_json_fixture(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = self.isolated_publication_tree(Path(directory))
+            malformed = root / "tests" / "fixtures" / "dual-judge" / "malformed.json"
+            malformed.write_text("{\n", encoding="utf-8")
+            completed = subprocess.run(
+                [sys.executable, str(root / "tests" / "validate_publication.py")],
+                capture_output=True,
+                text=True,
+                cwd=root,
+            )
+        self.assertEqual(completed.returncode, 1)
+        rejected_path = str(Path("tests") / "fixtures" / "dual-judge" / "malformed.json")
+        self.assertIn(f"{rejected_path}: invalid JSON", completed.stdout)
+
+    def test_publication_validator_rejects_malformed_jsonl_record(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = self.isolated_publication_tree(Path(directory))
+            malformed = root / "tests" / "fixtures" / "dual-judge" / "malformed.jsonl"
+            malformed.write_text('{}\n{"broken":\n', encoding="utf-8")
+            completed = subprocess.run(
+                [sys.executable, str(root / "tests" / "validate_publication.py")],
+                capture_output=True,
+                text=True,
+                cwd=root,
+            )
+        self.assertEqual(completed.returncode, 1)
+        rejected_path = str(Path("tests") / "fixtures" / "dual-judge" / "malformed.jsonl")
+        self.assertIn(f"{rejected_path}: invalid JSONL record at line 2", completed.stdout)
+
+    def test_publication_validator_requires_stage_a_test_infrastructure(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = self.isolated_publication_tree(Path(directory))
+            required = root / "tests" / "fakes" / "fake_wsl.py"
+            required.unlink()
+            completed = subprocess.run(
+                [sys.executable, str(root / "tests" / "validate_publication.py")],
+                capture_output=True,
+                text=True,
+                cwd=root,
+            )
+        self.assertEqual(completed.returncode, 1)
+        self.assertIn("missing required public file: tests/fakes/fake_wsl.py", completed.stdout)
+
+    def test_validation_workflow_runs_unit_tests_on_three_operating_systems(self) -> None:
+        workflow = VALIDATE_WORKFLOW.read_text(encoding="utf-8")
+        self.assertIn("os: [ubuntu-latest, windows-latest, macos-latest]", workflow)
+        self.assertIn("runs-on: ${{ matrix.os }}", workflow)
+        self.assertEqual(workflow.count("python tests/validate_publication.py"), 1)
+        self.assertEqual(
+            workflow.count('python -m unittest discover -s tests -p "test_*.py" -v'),
+            1,
+        )
 
     def test_codex_preflight_accepts_completed_exact_marker(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

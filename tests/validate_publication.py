@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
@@ -13,6 +14,7 @@ EXPECTED_SKILLS = {
     "ootbt-ticket-technical-ak-review",
 }
 TEXT_SUFFIXES = {".md", ".py", ".sh", ".yml", ".yaml", ".txt", ""}
+DUAL_JUDGE_SKILL = "ootbt-dual-judge-markdown-review"
 
 FORBIDDEN = {
     "absolute Windows user path": re.compile(r"(?i)\b[A-Z]:[\\/](?:Users|Documents and Settings)[\\/][^\\/\s]+"),
@@ -54,6 +56,13 @@ REQUIRED_FILES = {
         "templates/ak-disposition-prompt.md",
     },
 }
+REQUIRED_ROOT_FILES = {
+    "tests/fakes/fake_provider.py",
+    "tests/fakes/fake_wsl.py",
+    "tests/fixtures/dual-judge/README.md",
+    "tests/fixtures/dual-judge/catalog-ok.json",
+    "tests/fixtures/dual-judge/terminal-ok.jsonl",
+}
 
 
 def fail(errors: list[str], message: str) -> None:
@@ -94,6 +103,24 @@ def publication_files(errors: list[str]) -> list[Path]:
     return [path for path in ROOT.rglob("*") if path.is_file() or path.is_symlink()]
 
 
+def is_allowed_text_path(relative: Path) -> bool:
+    suffix = relative.suffix.lower()
+    if suffix in TEXT_SUFFIXES:
+        return True
+    parts = relative.parts
+    if suffix in {".json", ".jsonl"} and parts[:3] == (
+        "tests",
+        "fixtures",
+        "dual-judge",
+    ):
+        return True
+    return suffix == ".json" and parts[:3] == (
+        "skills",
+        DUAL_JUDGE_SKILL,
+        "references",
+    )
+
+
 def main() -> int:
     errors: list[str] = []
     private_markers = {
@@ -101,6 +128,9 @@ def main() -> int:
         for marker in os.environ.get("PUBLICATION_DENYLIST", "").split(",")
         if marker.strip()
     }
+    for relative in sorted(REQUIRED_ROOT_FILES):
+        if not (ROOT / relative).is_file():
+            fail(errors, f"missing required public file: {relative}")
     if not (ROOT / "LICENSE").read_text(encoding="utf-8").startswith("MIT License"):
         fail(errors, "LICENSE is not MIT")
 
@@ -150,12 +180,26 @@ def main() -> int:
         if ".handoff" in relative.parts or "__pycache__" in relative.parts:
             fail(errors, f"{relative}: generated or internal path is forbidden")
             continue
-        if path.suffix.lower() not in TEXT_SUFFIXES:
+        if not is_allowed_text_path(relative):
             fail(errors, f"{relative}: unexpected non-text file")
             continue
         text = path.read_text(encoding="utf-8")
         public_path = relative.as_posix()
         scanned += 1
+        if path.suffix.lower() == ".json":
+            try:
+                json.loads(text)
+            except json.JSONDecodeError as error:
+                fail(errors, f"{relative}: invalid JSON: {error.msg}")
+        if path.suffix.lower() == ".jsonl":
+            for line_number, line in enumerate(text.splitlines(), start=1):
+                try:
+                    json.loads(line)
+                except json.JSONDecodeError as error:
+                    fail(
+                        errors,
+                        f"{relative}: invalid JSONL record at line {line_number}: {error.msg}",
+                    )
         for label, pattern in FORBIDDEN.items():
             if pattern.search(text):
                 fail(errors, f"{relative}: {label}")
