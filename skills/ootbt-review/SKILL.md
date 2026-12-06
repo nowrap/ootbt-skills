@@ -16,7 +16,7 @@ metadata:
 Kern des OOTBT-Skillsets: Zwei oder drei voneinander blinde Judges (Claude, Codex, agy) prüfen denselben
 eingefrorenen Gegenstand; danach werden ihre Berichte konsolidiert und die tragenden Befunde selbst
 an der Quelle nachgeprüft. Es entsteht ein Bericht im Chat, keine Neufassung des Gegenstands.
-Für Markdown mit Überarbeitung `ootbt-dual-judge-markdown-review`, für MRs und Tickets die Fachskills.
+Für Markdown mit Überarbeitung `ootbt-markdown-review`, für MRs und Tickets die Fachskills.
 
 ## Startfrage (Pflicht)
 

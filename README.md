@@ -21,7 +21,7 @@ flowchart LR
   lib --> R["ootbt-review<br/>core: double / triple"]
   lib --> MR["ootbt-mr-review<br/>+ sealed verdict, audit"]
   lib --> TK["ootbt-ticket-technical-ak-review<br/>per criterion, escalation, disposition"]
-  lib --> DJ["ootbt-dual-judge-markdown-review<br/>+ consolidation, revision"]
+  lib --> DJ["ootbt-markdown-review<br/>+ consolidation, revision"]
 ```
 
 Every review follows the same core; the specialised skills add their stages around it.
@@ -65,7 +65,7 @@ Claude judge review the same frozen code trees blind; the Claude verdict is seal
 a separate audit run checks the Codex claims line by line. Green CI or a model never authorizes a
 merge on its own.
 
-### `ootbt-dual-judge-markdown-review`
+### `ootbt-markdown-review`
 
 Challenges plans, implementation reports, and factual Markdown with two fresh, mutually blind
 judges. Judge A refreshes the catalog through the selected Codex runtime and resolves its newest
