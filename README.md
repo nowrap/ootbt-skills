@@ -36,8 +36,10 @@ Modes:
 ### `ootbt-ticket-technical-ak-review`
 
 Reviews technical ticket acceptance criteria against fixed repository commits. It separates
-implementation, asserted tests, executed tests, deployment evidence, and assumptions. The optional
-TRIAD profile uses mutually blind primary reviewers and never decides by model majority.
+implementation, asserted tests, executed tests, deployment evidence, and assumptions. Per
+criterion a Claude and a Codex reviewer run blind in the judge sandbox; disputes escalate one
+class up and, if still evidenced, to Fable as conflict judge. It never decides by model majority.
+The original ticket stays untouched and hidden; reviewers only see a redacted copy.
 
 Its consolidated result includes an explicit disposition for every criterion, distinguishing an
 unmet but valid requirement (`KEEP_UNMET`) from a proposal to rewrite, split, move, or remove it.
@@ -90,9 +92,6 @@ Model aliases, provider routes, permissions, and canonical model names are check
 or provider mentioned in the documentation is guaranteed to exist in another environment.
 Credentials remain in the respective CLI configuration and must never be copied into prompts,
 reports, or this repository.
-
-For the local OpenCode track, configure an explicit local provider prefix and model ID. Cloud
-fallbacks are not accepted as a replacement for a contracted local model track.
 
 ## Security
 

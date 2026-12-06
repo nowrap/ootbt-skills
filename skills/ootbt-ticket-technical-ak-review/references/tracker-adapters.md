@@ -1,12 +1,13 @@
 # Tracker-Adapter für technische AK-Reviews
 
 Diese Referenz wird nach Auswahl des Ticketsystems geladen. In allen Fällen die Rohantwort als
-aktuelle Originalquelle einfrieren, Abrufzeit und Adapter dokumentieren und Secrets entfernen.
+aktuelle Originalquelle unverändert in `private/ticket/` einfrieren und hashen, Abrufzeit und
+Adapter dokumentieren. Prüfer erhalten nur ein redigiertes Derivat ohne Secrets mit eigenem Hash.
 
 ## Jira über `acli`
 
 ```bash
-acli jira workitem view <KEY> --fields '*all' --json
+acli jira workitem view <KEY> --fields 'summary,description,status,components,updated' --json
 ```
 
 Die JSON-Ausgabe unverändert als Rohquelle sichern. Nur den Abschnitt mit technischen bzw.
@@ -15,8 +16,8 @@ ADF-Kommentare sind versionsabhängig nicht zuverlässig; für ADF einen vorhand
 Repo-Adapter oder Jira REST API v3 verwenden. Credentials niemals ausgeben oder in Artefakte
 kopieren.
 
-**Ausgabegrenzen:** `--fields '*all'` kann die Capture-Grenze des Tool-Harness überschreiten und
-liefert dann syntaktisch unvollständiges JSON. Nicht versuchen, einen head/tail-trunkierten String
+**Ausgabegrenzen:** Auch reduzierte Felder können die Capture-Grenze des Tool-Harness überschreiten
+und liefern dann syntaktisch unvollständiges JSON. Nicht versuchen, einen head/tail-trunkierten String
 zu parsen oder als vollständige Rohquelle auszugeben. Stattdessen die unveränderte CLI-Ausgabe vor
 der Capture-Grenze lokal in eine Datei streamen oder bereits in der Pipeline strukturell auf die
 benötigten Felder reduzieren. Ist nur ein ADF-Abschnitt eingefroren, dessen exakten Hash als
