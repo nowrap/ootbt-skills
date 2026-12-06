@@ -10,7 +10,8 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SCRIPTS = ROOT / "skills" / "ootbt-dual-judge-markdown-review" / "scripts"
+SCRIPTS = ROOT / "lib"
+DUAL_JUDGE_SCRIPTS = ROOT / "skills" / "ootbt-dual-judge-markdown-review" / "scripts"
 
 
 class ToolingSmokeTest(unittest.TestCase):
@@ -321,7 +322,7 @@ class ToolingSmokeTest(unittest.TestCase):
             mapping.write_text(json.dumps(payload), encoding="utf-8")
             command = [
                 sys.executable,
-                str(SCRIPTS / "validate-revision.py"),
+                str(DUAL_JUDGE_SCRIPTS / "validate-revision.py"),
                 "--original", str(original),
                 "--revised", str(revised),
                 "--contract", str(contract),

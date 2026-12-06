@@ -5,6 +5,13 @@ compatible agent harnesses.
 
 ## Included skills
 
+### `ootbt-review`
+
+The core: two mutually blind judges (Claude and Codex) challenge any frozen target, such as a
+file, code, a web page, a plan, or a claim. The orchestrator then reproduces every decisive finding
+at the source itself and reports a claim matrix in the chat. Each skill has a default model class
+(top tier here), can be re-ranked per task, and never falls back to a weaker model silently.
+
 ### `ootbt-dual-judge-markdown-review`
 
 Challenges plans, implementation reports, and factual Markdown with two fresh, mutually blind
@@ -38,7 +45,11 @@ remains `UNKNOWN` or an explicit contradiction.
 
 ## Installation
 
-Copy either skill directory into a Hermes skill category under `$HERMES_HOME/skills/`, for example:
+Every skill directory is self-contained. The shared judge tooling lives once in `lib/` and is
+copied byte-for-byte into each skill that uses it (`skills/<skill>/lib/`); a test keeps the copies
+identical, so no skill calls another one and no symlinks are needed.
+
+Copy any skill directory into a Hermes skill category under `$HERMES_HOME/skills/`, for example:
 
 ```text
 $HERMES_HOME/skills/autonomous-ai-agents/
@@ -61,8 +72,10 @@ may require installed and authenticated CLIs such as:
 - `glab` for GitLab
 
 Judges run only inside a filesystem sandbox: `bubblewrap` on Linux and WSL, `sandbox-exec` on
-macOS. The filesystem is read-only apart from the CLIs' own state, the other judges' reports are
-hidden, and negative probes must fail before every run; without a working sandbox the judge fails
+macOS. The filesystem is read-only apart from a fresh, disposable judge home that holds copies of
+the CLI login files only (no config, hooks, plugins, or MCP servers); the other judges' reports, the
+real CLI folders, and `~/.ssh` are hidden; on Linux judges get their own namespaces without `/run`
+(Docker, systemd, D-Bus, WSL interop). A positive control and negative probes run before every run; without a working sandbox the judge fails
 visibly. On Windows, start the judge runners inside WSL (`wsl.exe --exec bash ...`); the Claude and
 Codex CLIs must be installed and signed in there.
 

@@ -25,13 +25,11 @@ else
   echo "INFO: explicit Astra override '$MODEL' requested; default latest-version selection is disabled for this run" >&2
 fi
 
-# No MCP servers or agentbus in judge runs: disable every configured server by name.
-SERVERS="$(codex mcp list --json </dev/null | "$PY" -c 'import json,sys; print("\n".join(s["name"] for s in json.load(sys.stdin)))')" \
-  || { echo "ERROR: cannot list Codex MCP servers to disable them" >&2; exit 69; }
-MCP_OFF=()
-while IFS= read -r server; do
-  [ -n "$server" ] && MCP_OFF+=(-c "mcp_servers.$server.enabled=false")
-done <<<"$SERVERS"
+# No MCP servers or agentbus: the sandbox gives Codex a fresh home with the login file only, so no
+# config.toml (MCP servers, plugins, instructions) is loaded.
+CODEX_ARGS=()
+# A frozen subject folder need not be a Git repository; the read-only sandbox stays in place.
+git -C "$REPO" rev-parse --git-dir >/dev/null 2>&1 || CODEX_ARGS+=(--skip-git-repo-check)
 
 mkdir -p "$(dirname "$RESULT")"; rm -f "$RESULT" "$RAW" "$METRICS" "$PREFLIGHT_RAW" "$PREFLIGHT_STDERR"
 HIDE="${JUDGE_HIDE_DIR:-$(dirname "$RESULT")}"
@@ -43,7 +41,7 @@ run_codex() {
   # Closed stdin: codex exec otherwise may wait for additional input and hang.
   AGENTBUS_TEAM=off bash "$DIR/judge-sandbox.sh" "$HIDE" -- \
     codex exec -C "$REPO" -s read-only --ephemeral -m "$MODEL" \
-    -c "model_reasoning_effort=\"$EFFORT\"" "${MCP_OFF[@]}" --json "$1" </dev/null
+    -c "model_reasoning_effort=\"$EFFORT\"" "${CODEX_ARGS[@]}" --json "$1" </dev/null
 }
 
 if ! run_codex 'Antworte exakt mit: ASTRA_LATEST_AVAILABLE' >"$PREFLIGHT_RAW" 2>"$PREFLIGHT_STDERR"; then

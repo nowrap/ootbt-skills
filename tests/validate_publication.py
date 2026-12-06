@@ -10,7 +10,17 @@ ROOT = Path(__file__).resolve().parents[1]
 SKILLS = ROOT / "skills"
 EXPECTED_SKILLS = {
     "ootbt-dual-judge-markdown-review",
+    "ootbt-review",
     "ootbt-ticket-technical-ak-review",
+}
+LIB_FILES = {
+    "lib/judge-sandbox.sh",
+    "lib/run-astra-judge.sh",
+    "lib/run-fable-judge.sh",
+    "lib/resolve-latest-astra.py",
+    "lib/check-codex-preflight.py",
+    "lib/parse-agent-output.py",
+    "lib/validate-report.py",
 }
 TEXT_SUFFIXES = {".md", ".py", ".sh", ".yml", ".yaml", ".txt", ".json", ""}
 
@@ -43,15 +53,9 @@ REQUIRED_FILES = {
         "templates/consolidation-evaluator-prompt.md",
         "templates/reviser-prompt.md",
         "scripts/run-sol-judge.sh",
-        "scripts/judge-sandbox.sh",
-        "scripts/run-astra-judge.sh",
-        "scripts/run-fable-judge.sh",
-        "scripts/resolve-latest-astra.py",
-        "scripts/check-codex-preflight.py",
-        "scripts/parse-agent-output.py",
-        "scripts/validate-report.py",
         "scripts/validate-revision.py",
-    },
+    } | LIB_FILES,
+    "ootbt-review": {"SKILL.md", "templates/judge-prompt.md"} | LIB_FILES,
     "ootbt-ticket-technical-ak-review": {
         "SKILL.md",
         "references/tracker-adapters.md",

@@ -197,11 +197,12 @@ Closure-Matrix. Nicht vermischen.
 ### 4. Preflight
 
 - `codex --version` und `claude --version` erfassen.
-- **Nur WSL, Linux oder macOS:** Beide Judges laufen unter `scripts/judge-sandbox.sh`: Dateisystem
-  read-only (beschreibbar nur der eigene CLI-Zustand und ein privates `/tmp`), der Ergebnisordner
-  mit den Berichten des anderen Judges unsichtbar, unter WSL zusätzlich ohne Windows-Interop.
-  Linux/WSL nutzt `bubblewrap`, macOS `sandbox-exec`. Vor jedem Lauf prüfen Negativproben, dass
-  Schreiben, Lesen des Ergebnisordners und Windows-Interop scheitern. Fehlt der Schutz oder gelingt
+- **Nur WSL, Linux oder macOS:** Beide Judges laufen unter `lib/judge-sandbox.sh`: Dateisystem
+  read-only, beschreibbar nur ein frisches Wegwerf-Home mit Kopien der Login-Dateien (keine
+  Konfiguration, Hooks, Plugins, MCP-Server), unsichtbar der Ergebnisordner, die echten CLI-Ordner
+  und `~/.ssh`; unter Linux eigene Namensräume ohne `/run` (Docker, systemd, D-Bus, WSL-Interop).
+  Linux/WSL nutzt `bubblewrap`, macOS `sandbox-exec`. Vor jedem Lauf muss eine Positivkontrolle
+  bestehen und müssen Schreiben, Lesen des Ergebnisordners und Host-Prozessstarts scheitern. Fehlt der Schutz oder gelingt
   eine Probe: Exit 69, der Judge fällt sichtbar aus. Natives Windows hat keinen Judge-Pfad; unter
   Windows die Runner über `wsl.exe --exec bash …` starten. CLI-eigene Rechte gelten nicht als Schutz.
 - Prompts liegen außerhalb des Ergebnisordners (der Runner bricht sonst ab); den verborgenen Ordner
@@ -223,10 +224,10 @@ Closure-Matrix. Nicht vermischen.
 - Eigene Skripte dieses Skills auf Vorhandensein prüfen.
 
 ```bash
-bash scripts/run-astra-judge.sh \
+bash lib/run-astra-judge.sh \
   <repo-root> <prompt-a.md> <staging-a.md>
 
-FABLE_MODEL=fable bash scripts/run-fable-judge.sh \
+FABLE_MODEL=fable bash lib/run-fable-judge.sh \
   <prompt-b.md> <staging-b.md>
 ```
 
@@ -248,7 +249,7 @@ Fehlversuche bleiben archiviert; Retries starten frisch.
 ### 6. Berichte validieren
 
 ```bash
-python scripts/validate-report.py \
+python lib/validate-report.py \
   --report <staging.md> \
   --title '# <Dokumenttyp>-Challenge — Judge A' \
   --source <snapshot.md> \
@@ -450,13 +451,13 @@ SKILL.md
 templates/judge-prompt.md
 templates/consolidation-evaluator-prompt.md
 templates/reviser-prompt.md
-scripts/judge-sandbox.sh
-scripts/run-astra-judge.sh
-scripts/run-fable-judge.sh
-scripts/resolve-latest-astra.py
-scripts/check-codex-preflight.py
-scripts/parse-agent-output.py
-scripts/validate-report.py
+lib/judge-sandbox.sh
+lib/run-astra-judge.sh
+lib/run-fable-judge.sh
+lib/resolve-latest-astra.py
+lib/check-codex-preflight.py
+lib/parse-agent-output.py
+lib/validate-report.py
 scripts/validate-revision.py
 ```
 

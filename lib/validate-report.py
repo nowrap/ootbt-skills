@@ -4,13 +4,15 @@ from __future__ import annotations
 import argparse, hashlib, json, re, sys
 from pathlib import Path
 
-HEADINGS=[
+MARKDOWN_HEADINGS=[
 "## Gesamturteil","## Tragende Befunde","## Claim-Matrix",
 "## Detailprüfung der Behauptungen","## Abhängigkeiten, Gates und offene Entscheidungen",
 "## Scope-Abdeckung und nicht zugeordnete Flächen","## Risiken, Lücken und Widersprüche",
 "## Konkrete Korrekturen vor Freigabe","## Belege und durchgeführte Prüfungen",
 "## Grenzen der Methode","## Offene Punkte / UNBEKANNT"]
-VERDICTS=["TRÄGT","TRÄGT MIT ÄNDERUNGEN","NICHT BELASTBAR","WIDERLEGT","UNBEKANNT"]
+# Generic review (ootbt-review): verdict, findings, method limits.
+REVIEW_HEADINGS=["## Gesamturteil","## Befunde","## Methodengrenzen"]
+VERDICTS=["TRÄGT","TRÄGT MIT ÄNDERUNGEN","TRÄGT NICHT","NICHT BELASTBAR","WIDERLEGT","UNBEKANNT"]
 SECRET_PATTERNS=[
 re.compile(r"(?i)(?:api[_-]?key|token|secret|password)\s*[:=]\s*[`\"']?[A-Za-z0-9_./+=-]{24,}"),
 re.compile(r"\b(?:sk-|ghp_|glpat-)[A-Za-z0-9_-]{16,}"),
@@ -23,7 +25,9 @@ def main()->int:
     p=argparse.ArgumentParser(); p.add_argument("--report",required=True); p.add_argument("--title",required=True); p.add_argument("--source",required=True); p.add_argument("--metrics",required=True)
     p.add_argument("--expected-provider"); p.add_argument("--expected-requested-model")
     p.add_argument("--expected-observed-model"); p.add_argument("--require-thread-id",action="store_true")
-    p.add_argument("--require-metric",action="append",default=[]); a=p.parse_args()
+    p.add_argument("--require-metric",action="append",default=[])
+    p.add_argument("--profile",choices=["markdown","review"],default="markdown"); a=p.parse_args()
+    HEADINGS=MARKDOWN_HEADINGS if a.profile=="markdown" else REVIEW_HEADINGS
     report=Path(a.report); source=Path(a.source); metrics=Path(a.metrics); errors=[]
     for f,label in [(report,"report"),(source,"source"),(metrics,"metrics")]:
         if not f.is_file(): fail(f"missing {label}: {f}",errors)
@@ -39,14 +43,18 @@ def main()->int:
         else: pos.append(lines.index(h))
     if len(pos)==len(HEADINGS) and pos!=sorted(pos): fail("required headings are out of order",errors)
     if len(text)<1200: fail("report is too short to be substantive",errors)
-    verdict_block=text[text.find("## Gesamturteil"):text.find("## Tragende Befunde")]
+    start=text.find("## Gesamturteil"); end=text.find("\n## ",start+1)
+    verdict_block=text[start:end if end>0 else len(text)]
     if not any(v in verdict_block for v in VERDICTS): fail("no allowed verdict in Gesamturteil",errors)
-    claim_block=text[text.find("## Claim-Matrix"):text.find("## Detailprüfung der Behauptungen")]
-    required_columns=["ID","Tragende Aussage","Belegstatus","Stand/Ref","Gegenprüfung","Auswirkung"]
-    if not all(column in claim_block for column in required_columns): fail("claim matrix lacks required columns",errors)
-    if not any(status in claim_block for status in ["BELEGT","PLAUSIBEL","UNBEKANNT","WIDERSPRUCH"]): fail("claim matrix has no allowed evidence status",errors)
-    method_block=text[text.find("## Grenzen der Methode"):text.find("## Offene Punkte / UNBEKANNT")]
-    if len(method_block.strip()) < 80: fail("Grenzen der Methode is not substantive",errors)
+    if a.profile=="markdown":
+        claim_block=text[text.find("## Claim-Matrix"):text.find("## Detailprüfung der Behauptungen")]
+        required_columns=["ID","Tragende Aussage","Belegstatus","Stand/Ref","Gegenprüfung","Auswirkung"]
+        if not all(column in claim_block for column in required_columns): fail("claim matrix lacks required columns",errors)
+        if not any(status in claim_block for status in ["BELEGT","PLAUSIBEL","UNBEKANNT","WIDERSPRUCH"]): fail("claim matrix has no allowed evidence status",errors)
+    method_heading="## Grenzen der Methode" if a.profile=="markdown" else "## Methodengrenzen"
+    start=text.find(method_heading); end=text.find("\n## ",start+1)
+    method_block=text[start:end if end>0 else len(text)]
+    if len(method_block.strip()) < 80: fail(f"{method_heading} is not substantive",errors)
     if re.search(r"(?i)<(?:tool|function)|recipient_name|tool_call|analysis channel",text): fail("report appears to contain tool/protocol markup",errors)
     if ".handoff" in text.casefold(): fail("report leaks internal .handoff provenance",errors)
     for pat in SECRET_PATTERNS:
