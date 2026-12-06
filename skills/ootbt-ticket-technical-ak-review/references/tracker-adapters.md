@@ -7,8 +7,11 @@ Adapter dokumentieren. Prüfer erhalten nur ein redigiertes Derivat ohne Secrets
 ## Jira über `acli`
 
 ```bash
-acli jira workitem view <KEY> --fields 'summary,description,status,components,updated' --json
+acli jira workitem view <KEY> --fields 'summary,description,status,components,updated,<AK-FELD>' --json
 ```
+
+`<AK-FELD>` ist das projektspezifische Feld der Akzeptanzkriterien (z. B. ein `customfield_…`), sofern
+die AKs nicht in `description` stehen; es kommt aus der lokalen Konfiguration, nie aus diesem Repo.
 
 Die JSON-Ausgabe unverändert als Rohquelle sichern. Nur den Abschnitt mit technischen bzw.
 „Akzeptanzkriterien (Entwicklung)“ extrahieren. `acli` eignet sich zum Lesen, aber strukturierte

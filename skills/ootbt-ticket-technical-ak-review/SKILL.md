@@ -252,6 +252,13 @@ und null Permission-Denials bestätigt. Fehlversuche samt Telemetrie bewahren; W
 frisch und enger gescoped. Eine dritte Modellfamilie kommt mit einem weiteren Runner; eine Spur
 außerhalb der Sandbox gibt es nicht.
 
+**Optionale lokale Zusatzspur (Ollama über OpenCode).** Nur auf ausdrücklichen Wunsch, zählt nie
+als Primärstimme und ersetzt keine. Sie läuft ebenfalls unter der Sandbox
+(`bash <skill>/lib/judge-sandbox.sh <arbeit>/private -- opencode run …`), ausschließlich mit einem
+live geprüften lokalen Modell unter einem explizit konfigurierten lokalen Provider; kein Cloud-
+Fallback. Ein Auftrag je frischem Prozess, Shard inline, jeder Tool-Event macht den Lauf ungültig.
+Fällt das lokale Modell aus, bleibt die Zusatzspur sichtbar offen.
+
 Unmittelbar vor dem Rendern Branch und HEAD des steuernden Checkouts erneut erfassen. Hat sich ein
 beweglicher Branch nach dem Einfrieren verändert, bleibt das Review am ursprünglichen Ziel-SHA;
 der spätere Stand wird sichtbar als nicht geprüft ausgewiesen und nicht still in Belege gemischt.
