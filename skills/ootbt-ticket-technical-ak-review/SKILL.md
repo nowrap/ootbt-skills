@@ -270,10 +270,11 @@ ist es nur im disposable detached Worktree zulässig und dessen Status wird dana
 
 Codex `--sandbox read-only` kann unter Windows beim Prozessstart mit
 `CreateProcessWithLogonW failed: 2` scheitern, obwohl das Modell selbst erreichbar ist. Das ist
-kein Fachurteil. Nach genau diesem strukturierten Sandbox-Fehler darf der frische Lauf im
-**disposable detached Worktree** mit `--sandbox danger-full-access`, `--ask-for-approval never` und
-einem explizit read-only Prompt wiederholt werden; vorher/nachher `git status --short` vergleichen
-und jeden Unterschied als Policy-Verstoß behandeln. Nie im Benutzercheckout eskalieren.
+ein **technischer Ausfall**, kein Fachurteil. Kein Retry mit vollem Sandbox-Zugriff
+(`danger-full-access`): detached Worktree, read-only Prompt und `git status --short` begrenzen
+weder Zugriffe außerhalb des Repos noch Netzwerk oder ignorierte Dateien. Nur eine separat
+genehmigte, tatsächlich auf Dateisystem- und Netzwerkebene isolierte Umgebung erlaubt einen neuen
+Lauf; sonst die Spur als technischen Ausfall ausweisen.
 
 OpenCode-Modelle müssen einen echten Smoke-Test bestehen. Zulässig sind ausschließlich lokal über
 Ollama angebotene IDs unter `<LOCAL_PROVIDER_PREFIX>/*`. Gibt das lokale Modell Tool-XML nur als

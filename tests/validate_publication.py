@@ -12,7 +12,7 @@ EXPECTED_SKILLS = {
     "ootbt-dual-judge-markdown-review",
     "ootbt-ticket-technical-ak-review",
 }
-TEXT_SUFFIXES = {".md", ".py", ".sh", ".yml", ".yaml", ".txt", ""}
+TEXT_SUFFIXES = {".md", ".py", ".sh", ".yml", ".yaml", ".txt", ".json", ""}
 
 FORBIDDEN = {
     "absolute Windows user path": re.compile(r"(?i)\b[A-Z]:[\\/](?:Users|Documents and Settings)[\\/][^\\/\s]+"),
@@ -27,6 +27,12 @@ FORBIDDEN = {
         r"(?i)(?:api[_-]?key|password|secret|access[_-]?token)\s*[:=]\s*['\"][^'\"<>\s]{12,}['\"]"
     ),
     "hardcoded Ollama provider": re.compile(r"(?<!<)\b[A-Za-z][A-Za-z0-9_-]*-ollama/"),
+    "sandbox bypass": re.compile(
+        r"(?:--sandbox[= ]|-s )danger-full-acces[s]|--dangerously-bypass-approvals-and-sandbo[x]"
+    ),
+    "concrete ticket key": re.compile(
+        r"\b(?!(?:GPT|SHA|UTF|ISO|RFC|AES|EXAMPLE|TICKET|ABC|PROJ)-)[A-Z][A-Z\d]{1,9}-\d+\b"
+    ),
     "local endpoint": re.compile(r"(?i)https?://(?:localhost|127\.0\.0\.1|[^\s/]+\.local)(?::\d+)?"),
 }
 
