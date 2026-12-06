@@ -254,6 +254,33 @@ class ToolingSmokeTest(unittest.TestCase):
             self.assertIn("Part 2", text)
             self.assertNotIn("Status: reading files.", text)
 
+    def test_agy_parser_keeps_text_after_last_tool_and_observed_model(self) -> None:
+        def step(kind: str, **extra: object) -> dict:
+            return {"event": "step_update", "step_update": {"step_type": kind, **extra}}
+        rows = [
+            {"event": "init", "init": {"model": "gemini-4-carbon-high"}},
+            step("agent_response", text_delta="Ich lese erst."),
+            step("tool", tool_name="run_command", state="DONE"),
+            step("agent_response", text_delta="# Review\n\nTeil "),
+            step("agent_response", text_delta="eins"),
+            {"event": "result", "result": {"status": "SUCCESS", "response": "eins", "conversation_id": "c1",
+                                           "usage": {"input_tokens": 5, "output_tokens": 2}}},
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            raw, report, metrics = root / "raw.jsonl", root / "report.md", root / "metrics.json"
+            raw.write_text("\n".join(json.dumps(row) for row in rows) + "\n", encoding="utf-8")
+            completed = subprocess.run(
+                [sys.executable, str(SCRIPTS / "parse-agent-output.py"), "agy", str(raw), str(report), str(metrics)],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+            self.assertEqual("# Review\n\nTeil eins\n", report.read_text(encoding="utf-8"))
+            meta = json.loads(metrics.read_text(encoding="utf-8"))
+            self.assertEqual("gemini-4-carbon-high", meta["model"])
+            self.assertEqual([], meta["permission_denials"])
+
     def test_report_validator_enforces_contract_and_permission_gate(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

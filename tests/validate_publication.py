@@ -17,6 +17,7 @@ EXPECTED_SKILLS = {
 LIB_FILES = {
     "lib/judge-sandbox.sh",
     "lib/run-astra-judge.sh",
+    "lib/run-carbon-judge.sh",
     "lib/run-fable-judge.sh",
     "lib/resolve-latest-astra.py",
     "lib/check-codex-preflight.py",

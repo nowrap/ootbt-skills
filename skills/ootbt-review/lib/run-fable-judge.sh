@@ -12,6 +12,10 @@ command -v claude >/dev/null || { echo "ERROR: claude missing" >&2; exit 2; }
 PY="$(command -v python3 || command -v python)" || { echo "ERROR: python missing" >&2; exit 2; }
 mkdir -p "$(dirname "$RESULT")"; rm -f "$RESULT" "$RAW" "$METRICS"
 HIDE="${JUDGE_HIDE_DIR:-$(dirname "$RESULT")}"
+case "$(cd "$(dirname "$RESULT")" && pwd -P)/" in
+  "$(cd "$HIDE" && pwd -P)"/*) ;;
+  *) echo "ERROR: result folder must lie inside the hidden folder $HIDE" >&2; exit 2;;
+esac
 case "$(cd "$(dirname "$PROMPT")" && pwd -P)/" in
   "$(cd "$HIDE" && pwd -P)"/*) echo "ERROR: prompt lies inside the hidden folder $HIDE" >&2; exit 2;;
 esac

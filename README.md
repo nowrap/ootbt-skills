@@ -71,6 +71,9 @@ different skill directory or adapter; do not assume tool, hook, or sandbox parit
 
 ## Runtime requirements
 
+For `triple` reviews also the Antigravity CLI (`agy`), signed in.
+
+
 The workflows are intentionally fail-closed. Depending on the selected profile and tracker, they
 may require installed and authenticated CLIs such as:
 
