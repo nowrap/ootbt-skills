@@ -13,7 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 LIB = ROOT / "lib"
-LIB_SKILLS = ("ootbt-dual-judge-markdown-review", "ootbt-mr-review", "ootbt-review",
+LIB_SKILLS = ("ootbt-markdown-review", "ootbt-mr-review", "ootbt-review",
               "ootbt-ticket-technical-ak-review")
 
 

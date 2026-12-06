@@ -1,6 +1,6 @@
 ---
-name: ootbt-dual-judge-markdown-review
-description: Use to challenge plans, implementations, or factual Markdown.
+name: ootbt-markdown-review
+description: Use to challenge and revise plans, implementations, or factual Markdown with two blind judges.
 version: 2.1.0
 author: nowrap (Out-of-the-Box Thinking)
 license: MIT
@@ -11,7 +11,7 @@ metadata:
     related_skills: []
 ---
 
-# OOTBT Dual-Judge Markdown Review
+# OOTBT Markdown Review
 
 ## Überblick
 

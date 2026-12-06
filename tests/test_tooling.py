@@ -11,7 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "lib"
-DUAL_JUDGE_SCRIPTS = ROOT / "skills" / "ootbt-dual-judge-markdown-review" / "scripts"
+DUAL_JUDGE_SCRIPTS = ROOT / "skills" / "ootbt-markdown-review" / "scripts"
 
 
 class ToolingSmokeTest(unittest.TestCase):

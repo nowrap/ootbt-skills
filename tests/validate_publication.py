@@ -9,7 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SKILLS = ROOT / "skills"
 EXPECTED_SKILLS = {
-    "ootbt-dual-judge-markdown-review",
+    "ootbt-markdown-review",
     "ootbt-mr-review",
     "ootbt-review",
     "ootbt-ticket-technical-ak-review",
@@ -49,7 +49,7 @@ FORBIDDEN = {
 }
 
 REQUIRED_FILES = {
-    "ootbt-dual-judge-markdown-review": {
+    "ootbt-markdown-review": {
         "SKILL.md",
         "templates/judge-prompt.md",
         "templates/consolidation-evaluator-prompt.md",
