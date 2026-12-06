@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-SANDBOX = Path(__file__).resolve().parents[1] / "skills" / "ootbt-dual-judge-markdown-review" / "scripts" / "judge-sandbox.sh"
+SANDBOX = Path(__file__).resolve().parents[1] / "lib" / "judge-sandbox.sh"
 SUPPORTED = (platform.system() == "Linux" and shutil.which("bwrap")) or (
     platform.system() == "Darwin" and shutil.which("sandbox-exec")
 )

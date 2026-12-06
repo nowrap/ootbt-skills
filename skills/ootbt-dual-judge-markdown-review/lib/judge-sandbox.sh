@@ -1,0 +1,105 @@
+#!/usr/bin/env bash
+# judge-sandbox.sh <hide-dir> -- <command...>
+# Runs a judge in a filesystem sandbox (bubblewrap on Linux/WSL, sandbox-exec on macOS):
+# - read-only filesystem; writable only a fresh, disposable judge home and a private temp dir;
+# - the judge home holds copies of the CLI login files only (no config, hooks, plugins, MCP servers,
+#   history); nothing is copied back, so a judge cannot alter the real login files;
+# - hidden: <hide-dir> (the other judges' reports), other judges' homes, the real CLI state folders
+#   and ~/.ssh;
+# - Linux: own PID/IPC/UTS namespaces and session, /run hidden (Docker, systemd, D-Bus, WSL interop).
+# Probes run first: a positive control must pass; writing, reading <hide-dir>, starting a host
+# process (systemd-run, Docker, Windows interop) must fail. Otherwise exit 69: no protection means a
+# visible outage, never an unprotected run.
+set -euo pipefail
+if [ "$#" -lt 3 ] || [ "$2" != "--" ]; then echo "Usage: $0 <hide-dir> -- <command...>" >&2; exit 2; fi
+[ -d "$1" ] || { echo "ERROR: hide folder does not exist: $1" >&2; exit 2; }
+HIDE="$(cd "$1" && pwd -P)"; shift 2
+WORK="$(pwd -P)"
+case "$WORK/" in /tmp/*|/private/tmp/*) echo "ERROR: run the judge from a folder outside /tmp; /tmp is private inside the sandbox" >&2; exit 2;; esac
+case "$WORK/" in "$HIDE"/*) echo "ERROR: working folder lies inside the hidden folder $HIDE" >&2; exit 2;; esac
+CMD="$(command -v "$1")" || { echo "ERROR: command not found: $1" >&2; exit 2; }; shift
+REAL_HOME="$HOME"
+LOGIN_FILES=(.claude/.credentials.json .codex/auth.json .gemini/oauth_creds.json .gemini/google_accounts.json)
+HIDDEN_STATE=("$REAL_HOME/.claude" "$REAL_HOME/.codex" "$REAL_HOME/.gemini" "$REAL_HOME/.ssh" "$REAL_HOME/.config/gh" "$REAL_HOME/.docker")
+# Program files that live inside a hidden state folder stay visible, read-only (no credentials).
+PROGRAM_DIRS=("$REAL_HOME/.codex/packages")
+
+JPARENT="$REAL_HOME/.local/state/ootbt-judge"
+mkdir -p "$JPARENT"
+JHOME="$(mktemp -d "$JPARENT/home.XXXXXX")"
+JTMP="$JHOME/.tmp"; mkdir -p "$JTMP"
+CANARY=""
+cleanup() { [ -n "$CANARY" ] && rm -f "$CANARY"; rm -rf "$JHOME"; }
+trap cleanup EXIT
+for file in "${LOGIN_FILES[@]}"; do
+  if [ -f "$REAL_HOME/$file" ]; then mkdir -p "$JHOME/$(dirname "$file")"; cp -p "$REAL_HOME/$file" "$JHOME/$file"; fi
+done
+
+case "$(uname -s)" in
+  Linux)
+    command -v bwrap >/dev/null 2>&1 || { echo "ERROR: bubblewrap missing; no filesystem protection" >&2; exit 69; }
+    ARGS=(--unshare-all --share-net --new-session --die-with-parent
+      --ro-bind / / --dev /dev --proc /proc --tmpfs /tmp --tmpfs /run)
+    # DNS often lives under /run (systemd-resolved stub); keep only that.
+    [ -d /run/systemd/resolve ] && ARGS+=(--ro-bind /run/systemd/resolve /run/systemd/resolve)
+    for path in "${HIDDEN_STATE[@]}"; do [ -d "$path" ] && ARGS+=(--tmpfs "$path"); done
+    for path in "${PROGRAM_DIRS[@]}"; do [ -d "$path" ] && ARGS+=(--ro-bind "$path" "$path"); done
+    [ -e "$REAL_HOME/.claude.json" ] && ARGS+=(--ro-bind /dev/null "$REAL_HOME/.claude.json")
+    # Other judges' homes (parallel runs) are hidden; only this run's home is mounted back.
+    ARGS+=(--tmpfs "$HIDE" --tmpfs "$JPARENT" --bind "$JHOME" "$JHOME" --chdir "$WORK"
+      --setenv HOME "$JHOME" --setenv TMPDIR "$JTMP"
+      --unsetenv WSL_INTEROP --unsetenv DBUS_SESSION_BUS_ADDRESS --unsetenv SSH_AUTH_SOCK
+      --unsetenv DOCKER_HOST --unsetenv XDG_RUNTIME_DIR)
+    sandboxed() { bwrap "${ARGS[@]}" -- "$@"; }
+    ;;
+  Darwin)
+    command -v sandbox-exec >/dev/null 2>&1 || { echo "ERROR: sandbox-exec missing; no filesystem protection" >&2; exit 69; }
+    PROFILE='(version 1)(allow default)(deny file-write*)
+(allow file-write* (subpath (param "JHOME")) (literal "/dev/null") (literal "/dev/tty") (regex #"^/dev/fd/"))
+(deny file-read* (subpath (param "HIDE")) (subpath (param "JPARENT")) (subpath (param "S1")) (subpath (param "S2"))
+  (subpath (param "S3")) (subpath (param "S4")) (subpath (param "S5")) (subpath (param "S6")) (literal (param "S7")))
+(allow file-read* (subpath (param "P1")) (subpath (param "JHOME")))
+(deny appleevent-send)
+(deny network-outbound (remote unix-socket))
+(allow network-outbound (remote unix-socket (path-literal "/private/var/run/mDNSResponder") (path-literal "/private/var/run/syslog")))'
+    sandboxed() {
+      env HOME="$JHOME" TMPDIR="$JTMP" sandbox-exec -p "$PROFILE" -D JHOME="$JHOME" -D HIDE="$HIDE" \
+        -D JPARENT="$JPARENT" -D S5="$REAL_HOME/.config/gh" -D S6="$REAL_HOME/.docker" -D S7="$REAL_HOME/.claude.json" \
+        -D S1="$REAL_HOME/.claude" -D S2="$REAL_HOME/.codex" -D S3="$REAL_HOME/.gemini" -D S4="$REAL_HOME/.ssh" -D P1="${PROGRAM_DIRS[0]}" "$@"
+    }
+    ;;
+  *)
+    echo "ERROR: no filesystem sandbox on $(uname -s); run judges inside WSL, Linux or macOS" >&2
+    exit 69
+    ;;
+esac
+
+probe_fail() { echo "ERROR: sandbox probe failed: $1" >&2; exit 69; }
+# Positive control: the sandbox starts and the working folder is readable.
+ERR="$(sandboxed /bin/sh -c 'test -r "$1" && test -w "$HOME"' sh "$WORK" 2>&1)" || probe_fail "positive control did not pass: $ERR"
+# Writing outside the judge home must fail (working folder and the real home).
+for target in "$WORK" "$REAL_HOME"; do
+  probe="$target/.judge-sandbox-probe.$$.$RANDOM"
+  [ -e "$probe" ] && continue
+  if sandboxed /bin/sh -c 'echo x >"$1"' sh "$probe" 2>/dev/null; then rm -f "$probe"; probe_fail "write succeeded in $target"; fi
+done
+# The hidden folder must be unreadable.
+CANARY="$(mktemp "$HIDE/.judge-sandbox-canary.XXXXXX")"
+sandboxed /bin/sh -c 'test -e "$1"' sh "$CANARY" 2>/dev/null && probe_fail "hidden folder $HIDE is readable"
+rm -f "$CANARY"; CANARY=""
+# Host process launchers must be unreachable.
+sandboxed /bin/sh -c 'command -v systemd-run >/dev/null && systemd-run --user --wait -q true' >/dev/null 2>&1 \
+  && probe_fail "systemd-run --user starts a host process"
+if [ -S /var/run/docker.sock ]; then
+  # Existence is not enough: try to talk to it. Without curl, a visible socket counts as reachable.
+  sandboxed /bin/sh -c 'test -S /var/run/docker.sock || exit 1; command -v curl >/dev/null || exit 0
+    curl -sf --max-time 5 --unix-socket /var/run/docker.sock http://docker/_ping >/dev/null' 2>/dev/null \
+    && probe_fail "Docker socket is reachable"
+fi
+if [ -e /proc/sys/fs/binfmt_misc/WSLInterop ] || [ -e /proc/sys/fs/binfmt_misc/WSLInterop-late ]; then
+  EXE="$(command -v cmd.exe || ls /mnt/*/Windows/System32/cmd.exe 2>/dev/null | head -1 || true)"
+  [ -n "$EXE" ] || probe_fail "WSL interop is enabled but no Windows executable was found to probe it"
+  sandboxed "$EXE" /c exit 0 >/dev/null 2>&1 && probe_fail "Windows interop is reachable"
+fi
+
+sandboxed "$CMD" "$@"
