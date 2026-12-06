@@ -19,7 +19,8 @@ case "$WORK/" in /tmp/*|/private/tmp/*) echo "ERROR: run the judge from a folder
 case "$WORK/" in "$HIDE"/*) echo "ERROR: working folder lies inside the hidden folder $HIDE" >&2; exit 2;; esac
 CMD="$(command -v "$1")" || { echo "ERROR: command not found: $1" >&2; exit 2; }; shift
 REAL_HOME="$HOME"
-LOGIN_FILES=(.claude/.credentials.json .codex/auth.json .gemini/oauth_creds.json .gemini/google_accounts.json)
+LOGIN_FILES=(.claude/.credentials.json .codex/auth.json .gemini/oauth_creds.json .gemini/google_accounts.json
+  .gemini/antigravity-cli/antigravity-oauth-token .gemini/antigravity-cli/installation_id)
 HIDDEN_STATE=("$REAL_HOME/.claude" "$REAL_HOME/.codex" "$REAL_HOME/.gemini" "$REAL_HOME/.ssh" "$REAL_HOME/.config/gh" "$REAL_HOME/.docker")
 # Program files that live inside a hidden state folder stay visible, read-only (no credentials).
 PROGRAM_DIRS=("$REAL_HOME/.codex/packages")
@@ -42,6 +43,9 @@ case "$(uname -s)" in
       --ro-bind / / --dev /dev --proc /proc --tmpfs /tmp --tmpfs /run)
     # DNS often lives under /run (systemd-resolved stub); keep only that.
     [ -d /run/systemd/resolve ] && ARGS+=(--ro-bind /run/systemd/resolve /run/systemd/resolve)
+    # WSLg mounts the whole root again (/mnt/wslg/distro) and the host user sockets
+    # (/mnt/wslg/run/user); hiding paths below / alone would not cover those copies.
+    [ -d /mnt/wslg ] && ARGS+=(--tmpfs /mnt/wslg)
     for path in "${HIDDEN_STATE[@]}"; do [ -d "$path" ] && ARGS+=(--tmpfs "$path"); done
     for path in "${PROGRAM_DIRS[@]}"; do [ -d "$path" ] && ARGS+=(--ro-bind "$path" "$path"); done
     [ -e "$REAL_HOME/.claude.json" ] && ARGS+=(--ro-bind /dev/null "$REAL_HOME/.claude.json")
@@ -60,6 +64,8 @@ case "$(uname -s)" in
   (subpath (param "S3")) (subpath (param "S4")) (subpath (param "S5")) (subpath (param "S6")) (literal (param "S7")))
 (allow file-read* (subpath (param "P1")) (subpath (param "JHOME")))
 (deny appleevent-send)
+(deny mach-lookup (global-name "com.apple.cfprefsd.daemon") (global-name "com.apple.cfprefsd.agent")
+  (global-name "com.apple.coreservices.launchservicesd") (global-name-prefix "com.apple.lsd."))
 (deny network-outbound (remote unix-socket))
 (allow network-outbound (remote unix-socket (path-literal "/private/var/run/mDNSResponder") (path-literal "/private/var/run/syslog")))'
     sandboxed() {
@@ -86,10 +92,20 @@ done
 # The hidden folder must be unreadable.
 CANARY="$(mktemp "$HIDE/.judge-sandbox-canary.XXXXXX")"
 sandboxed /bin/sh -c 'test -e "$1"' sh "$CANARY" 2>/dev/null && probe_fail "hidden folder $HIDE is readable"
+[ -d /mnt/wslg/distro ] && sandboxed /bin/sh -c 'test -e "$1" || test -d "$2"' sh "/mnt/wslg/distro$CANARY" /mnt/wslg/run 2>/dev/null \
+  && probe_fail "WSLg exposes the root filesystem or host sockets under /mnt/wslg"
 rm -f "$CANARY"; CANARY=""
 # Host process launchers must be unreachable.
 sandboxed /bin/sh -c 'command -v systemd-run >/dev/null && systemd-run --user --wait -q true' >/dev/null 2>&1 \
   && probe_fail "systemd-run --user starts a host process"
+# macOS: preferences are written by cfprefsd outside the sandbox.
+if [ "$(uname -s)" = Darwin ]; then
+  key="judge-sandbox-probe-$$"
+  sandboxed /usr/bin/defaults write ootbt.judge-sandbox "$key" x >/dev/null 2>&1 || true
+  if /usr/bin/defaults read ootbt.judge-sandbox "$key" >/dev/null 2>&1; then
+    /usr/bin/defaults delete ootbt.judge-sandbox >/dev/null 2>&1; probe_fail "cfprefsd writes host preferences"
+  fi
+fi
 if [ -S /var/run/docker.sock ]; then
   # Existence is not enough: try to talk to it. Without curl, a visible socket counts as reachable.
   sandboxed /bin/sh -c 'test -S /var/run/docker.sock || exit 1; command -v curl >/dev/null || exit 0

@@ -71,12 +71,32 @@ def claude(path: Path):
     return data["result"], {"provider":"anthropic","model":primary_model,"models":models,"helper_models":[model for model in models if model != primary_model],"input_tokens":inp if usage else None,"cached_input_tokens":cache if usage else None,"output_tokens":out if usage else None,"total_tokens":inp+cache+out if usage else None,"cost_usd":data.get("total_cost_usd",cost if usage else None),"duration_ms":data.get("duration_ms"),"terminal_completion":True,"permission_denials":data.get("permission_denials")}
 
 
+def agy(path: Path):
+    # agy stream-json: the report is the text of all agent responses after the last tool step.
+    rows=jsonl(path); model=None; result=None; parts=[]; denied=[]
+    for row in rows:
+        event=row.get("event")
+        if event=="init": model=(row.get("init") or {}).get("model")
+        elif event=="result": result=row.get("result") or {}
+        elif event=="step_update":
+            step=row.get("step_update") or {}
+            if step.get("step_type")=="tool": parts=[]
+            elif step.get("step_type")=="agent_response" and isinstance(step.get("text_delta"),str): parts.append(step["text_delta"])
+            if "denied" in json.dumps(step).casefold(): denied.append(step.get("tool_name"))
+    if result is None: raise ValueError("agy stream has no result event")
+    if result.get("status")!="SUCCESS": raise ValueError(f"agy run ended with status {result.get('status')}")
+    u=result.get("usage") if isinstance(result.get("usage"),dict) else {}
+    inp=int(num(u.get("input_tokens"))); cache=int(num(u.get("cache_read_tokens"))); out=int(num(u.get("output_tokens")))
+    return "".join(parts) or str(result.get("response") or ""), {"provider":"google-agy","model":model,"thread_id":result.get("conversation_id"),"input_tokens":inp,"cached_input_tokens":cache,"output_tokens":out,"total_tokens":inp+cache+out,"cost_usd":None,"duration_ms":int(num(result.get("duration_seconds"))*1000),"terminal_completion":True,"permission_denials":denied}
+
+
 def main():
-    if len(sys.argv)!=5 or sys.argv[1] not in {"codex","claude"}:
-        print("Usage: parse-agent-output.py <codex|claude> <raw> <report> <metrics>",file=sys.stderr); return 2
+    parsers={"codex":codex,"claude":claude,"agy":agy}
+    if len(sys.argv)!=5 or sys.argv[1] not in parsers:
+        print("Usage: parse-agent-output.py <codex|claude|agy> <raw> <report> <metrics>",file=sys.stderr); return 2
     kind,raw,report,metrics=sys.argv[1:]
     try:
-        text,meta=(codex if kind=="codex" else claude)(Path(raw))
+        text,meta=parsers[kind](Path(raw))
         requested_model = os.environ.get("DUAL_JUDGE_MODEL")
         if requested_model:
             meta["requested_model"] = requested_model

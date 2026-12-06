@@ -33,6 +33,10 @@ git -C "$REPO" rev-parse --git-dir >/dev/null 2>&1 || CODEX_ARGS+=(--skip-git-re
 
 mkdir -p "$(dirname "$RESULT")"; rm -f "$RESULT" "$RAW" "$METRICS" "$PREFLIGHT_RAW" "$PREFLIGHT_STDERR"
 HIDE="${JUDGE_HIDE_DIR:-$(dirname "$RESULT")}"
+case "$(cd "$(dirname "$RESULT")" && pwd -P)/" in
+  "$(cd "$HIDE" && pwd -P)"/*) ;;
+  *) echo "ERROR: result folder must lie inside the hidden folder $HIDE" >&2; exit 2;;
+esac
 case "$(cd "$(dirname "$PROMPT")" && pwd -P)/" in
   "$(cd "$HIDE" && pwd -P)"/*) echo "ERROR: prompt lies inside the hidden folder $HIDE" >&2; exit 2;;
 esac
