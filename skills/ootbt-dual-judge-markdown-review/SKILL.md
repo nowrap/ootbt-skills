@@ -207,7 +207,7 @@ Closure-Matrix. Nicht vermischen.
   Windows die Runner über `wsl.exe --exec bash …` starten. CLI-eigene Rechte gelten nicht als Schutz.
 - Prompts liegen außerhalb des Ergebnisordners (der Runner bricht sonst ab); den verborgenen Ordner
   legt `JUDGE_HIDE_DIR` fest, Standard ist der Ordner der Ergebnisdatei.
-- Kein `dangerously-bypass-approvals-and-sandbox`- oder `danger-full-access`-Fallback.
+- Kein Rückfall auf einen Lauf ohne Sandbox oder ohne Freigaben.
 - Astra über exakt den späteren Providerpfad, den unmittelbar zuvor aus dessen live aktualisiertem Codex-Katalog
   aufgelösten neuesten Astra-Slug und `model_reasoning_effort=max` smoke-testen.
 - Der Astra-Runner führt diesen Smoke-Test bei jedem Aufruf unmittelbar vor dem eigentlichen
