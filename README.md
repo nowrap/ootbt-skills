@@ -3,6 +3,52 @@
 Evidence-first review skills for [Hermes Agent](https://github.com/NousResearch/hermes-agent) and
 compatible agent harnesses.
 
+## How the skills fit together
+
+All judge tooling lives once in `lib/`. Each skill carries a byte-identical copy, so every skill
+directory installs on its own and no skill calls another.
+
+```mermaid
+flowchart LR
+  subgraph lib["lib/ (copied into every skill)"]
+    SB["judge-sandbox.sh<br/>read-only FS, disposable home,<br/>hidden results, probes"]
+    RF["run-fable-judge.sh<br/>Claude"]
+    RA["run-astra-judge.sh<br/>Codex"]
+    RC["run-carbon-judge.sh<br/>agy"]
+    VR["validate-report.py<br/>profiles: markdown, review, ak"]
+    RF & RA & RC --> SB
+  end
+  lib --> R["ootbt-review<br/>core: double / triple"]
+  lib --> MR["ootbt-mr-review<br/>+ sealed verdict, audit"]
+  lib --> TK["ootbt-ticket-technical-ak-review<br/>per criterion, escalation, disposition"]
+  lib --> DJ["ootbt-dual-judge-markdown-review<br/>+ consolidation, revision"]
+```
+
+Every review follows the same core; the specialised skills add their stages around it.
+
+```mermaid
+flowchart TD
+  A["Freeze the target<br/>copy + SHA-256 manifest"] --> B["Blind judges in the sandbox<br/>2 (double) or 3 (triple), one class"]
+  B --> C["Validate each run<br/>title, sections, terminal, no denials"]
+  C --> D["Consolidate claims<br/>no majority vote"]
+  D --> E["Reproduce decisive findings<br/>at the source"]
+  E --> F["Report in the chat"]
+  F -.->|"only on request"| G["File / comment / revise"]
+  B -.->|"MR"| H["Seal first verdict,<br/>separate audit run"]
+  H --> D
+  D -.->|"ticket: evidenced dissent"| I["Escalate one class up,<br/>then Fable as conflict judge"]
+  I --> E
+```
+
+Model classes are chosen per skill and can be re-ranked per task. A missing judge is reported, a
+weaker substitute needs consent, and versions are resolved live, never pinned.
+
+| Class | Claude | Codex | agy |
+|---|---|---|---|
+| top | Fable | newest Astra, effort max | Carbon high |
+| strong | Opus | newest Sol, effort max | Neon xhigh |
+| medium | Sonnet | newest Terra | Neon medium |
+
 ## Included skills
 
 ### `ootbt-review`
@@ -58,10 +104,24 @@ Every skill directory is self-contained. The shared judge tooling lives once in 
 copied byte-for-byte into each skill that uses it (`skills/<skill>/lib/`); a test keeps the copies
 identical, so no skill calls another one and no symlinks are needed.
 
-Copy any skill directory into a Hermes skill category under `$HERMES_HOME/skills/`, for example:
+Copy each skill directory into the global skill folder of every CLI that should use it:
 
-```text
-$HERMES_HOME/skills/autonomous-ai-agents/
+| CLI | Skill folder |
+|---|---|
+| Claude Code | `~/.claude/skills/` |
+| Codex | `~/.codex/skills/` |
+| OpenCode | `~/.config/opencode/skills/` |
+| Antigravity (`agy`) | `~/.gemini/config/skills/` |
+| Hermes | `$HERMES_HOME/skills/<category>/`, e.g. `autonomous-ai-agents` |
+
+For several machines and CLIs, install from a pinned commit rather than a moving branch, keep a
+receipt of what was installed, and refuse to overwrite locally modified copies:
+
+```mermaid
+flowchart LR
+  GH["this repository<br/>(main)"] -->|"pin a commit<br/>after review"| L["lock file"]
+  L --> I["installer<br/>validate, hash, receipt"]
+  I --> T1["Claude"] & T2["Codex"] & T3["OpenCode"] & T4["agy"] & T5["Hermes"]
 ```
 
 When `$HERMES_HOME` is unset, the standard location is `~/.hermes/skills/`. Active Hermes profiles
