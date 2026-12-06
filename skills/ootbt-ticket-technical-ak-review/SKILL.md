@@ -8,7 +8,7 @@ platforms: [windows, linux, macos]
 metadata:
   hermes:
     tags: [ootbt, ticket, acceptance-criteria, technical-review, jira, youtrack, gitlab, multi-agent]
-    related_skills: [ootbt-dual-judge-markdown-review]
+    related_skills: [ootbt-markdown-review]
 ---
 
 # OOTBT Ticket Technical-AK Review
@@ -28,7 +28,7 @@ Systemsemantik oder Architektururteilen werden gezielt stärker geroutet. Fable 
 **Konflikt-Judge**, kein Erstprüfer (Ausnahme nur auf ausdrücklichen Wunsch). Beleg schlägt
 Modellmehrheit. Alle Prüfer laufen über das `lib/` dieses Skills in der Judge-Sandbox.
 
-Der Skill ist ein Geschwister-Workflow von `ootbt-dual-judge-markdown-review`, aber kein Aufruf
+Der Skill ist ein Geschwister-Workflow von `ootbt-markdown-review`, aber kein Aufruf
 oder Spezialfall davon: Prüfgegenstand ist ein Ticket plus Repository-Bestand, nicht eine einzelne
 Markdown-Datei. Er erzeugt standardmäßig ein integriertes AK-Review statt zweier unverbundener
 Judge-Berichte.
@@ -46,7 +46,7 @@ Nicht automatisch verwenden für:
 - fachliche Produktabnahme ohne technische Ground Truth;
 - reine QA-/Review-AKs, sofern der Nutzer sie nicht ausdrücklich einschließt;
 - allgemeine Plan- oder Sachverhalts-Challenges ohne Ticket — dafür
-  `ootbt-dual-judge-markdown-review`;
+  `ootbt-markdown-review`;
 - ein vollständiges Thesis → Judge → Evaluator-Verfahren — dafür `cross-review`;
 - Ticket-Presence oder Backport-Vollständigkeit nur anhand von Ticket-IDs.
 
