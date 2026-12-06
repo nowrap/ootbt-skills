@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SKILLS = ROOT / "skills"
 EXPECTED_SKILLS = {
     "ootbt-dual-judge-markdown-review",
+    "ootbt-mr-review",
     "ootbt-review",
     "ootbt-ticket-technical-ak-review",
 }
@@ -56,6 +57,7 @@ REQUIRED_FILES = {
         "scripts/validate-revision.py",
     } | LIB_FILES,
     "ootbt-review": {"SKILL.md", "templates/judge-prompt.md"} | LIB_FILES,
+    "ootbt-mr-review": {"SKILL.md", "templates/judge-prompt.md", "templates/audit-prompt.md"} | LIB_FILES,
     "ootbt-ticket-technical-ak-review": {
         "SKILL.md",
         "references/tracker-adapters.md",
