@@ -197,17 +197,16 @@ Closure-Matrix. Nicht vermischen.
 ### 4. Preflight
 
 - `codex --version` und `claude --version` erfassen.
-- **Windows-Capability-Auswahl:** Der Astra-Runner prüft vor jedem Lauf zuerst, ob WSL, eine
-  erreichbare Distribution, ein gemappter Repository-/Promptpfad, Node (einschließlich NVM) und
-  natives Linux-Codex samt mindestens einem unterstützten Astra-Katalogeintrag verfügbar sind. Bei
-  vollständiger Capability läuft Astra direkt in WSL mit der
-  Linux-Read-only-Sandbox; andernfalls verwendet er natives Windows-Codex.
-- Die Pfadabbildung erfolgt über `WSLENV`/WSL-Pfadtranslation, nicht durch fest verdrahtetes
-  Ersetzen von Laufwerksbuchstaben. `ASTRA_WSL_DISTRO` darf optional eine Distribution festlegen.
-- Sobald WSL ausgewählt ist, führt ein Auth-, Provider-, Modell-, Effort- oder Preflightfehler zum
-  harten Abbruch. Nach einem solchen Laufzeitfehler niemals still auf natives Windows wechseln.
-- Weder im WSL- noch im nativen Pfad ist ein automatischer
-  `dangerously-bypass-approvals-and-sandbox`-Fallback zulässig.
+- **Nur WSL, Linux oder macOS:** Beide Judges laufen unter `scripts/judge-sandbox.sh`: Dateisystem
+  read-only (beschreibbar nur der eigene CLI-Zustand und ein privates `/tmp`), der Ergebnisordner
+  mit den Berichten des anderen Judges unsichtbar, unter WSL zusätzlich ohne Windows-Interop.
+  Linux/WSL nutzt `bubblewrap`, macOS `sandbox-exec`. Vor jedem Lauf prüfen Negativproben, dass
+  Schreiben, Lesen des Ergebnisordners und Windows-Interop scheitern. Fehlt der Schutz oder gelingt
+  eine Probe: Exit 69, der Judge fällt sichtbar aus. Natives Windows hat keinen Judge-Pfad; unter
+  Windows die Runner über `wsl.exe --exec bash …` starten. CLI-eigene Rechte gelten nicht als Schutz.
+- Prompts liegen außerhalb des Ergebnisordners (der Runner bricht sonst ab); den verborgenen Ordner
+  legt `JUDGE_HIDE_DIR` fest, Standard ist der Ordner der Ergebnisdatei.
+- Kein `dangerously-bypass-approvals-and-sandbox`- oder `danger-full-access`-Fallback.
 - Astra über exakt den späteren Providerpfad, den unmittelbar zuvor aus dessen live aktualisiertem Codex-Katalog
   aufgelösten neuesten Astra-Slug und `model_reasoning_effort=max` smoke-testen.
 - Der Astra-Runner führt diesen Smoke-Test bei jedem Aufruf unmittelbar vor dem eigentlichen
@@ -231,16 +230,12 @@ FABLE_MODEL=fable bash scripts/run-fable-judge.sh \
   <prompt-b.md> <staging-b.md>
 ```
 
-Unter Windows ist WSL bei vollständiger Capability der Primärpfad und kein Fehler-Fallback. Fehlt
-WSL, Node, natives Linux-Codex oder ein unterstützter Astra-Katalogeintrag bereits im
-Capability-Check, darf der Runner natives
-Windows-Codex mit normaler Read-only-Sandbox verwenden. Scheitert dagegen ein bereits ausgewählter
-WSL-Pfad oder die native Windows-Sandbox beim Preflight, Output archivieren und hart abbrechen;
-keinen Sandbox-Bypass starten und fehlgeschlagene Checks nie als ausgeführt umformulieren.
+Scheitert die Sandbox oder der Preflight, Output archivieren und hart abbrechen; keinen
+Sandbox-Bypass starten und fehlgeschlagene Checks nie als ausgeführt umformulieren.
 
-**Fertig, wenn:** Beide Modellpfade strukturiert abgeschlossene Smoke-Tests liefern, unter Windows
-die gewählte Ausführungsumgebung (`wsl` oder `native`) samt Capability-Status in der Telemetrie
-steht und der Astra/max-Preflight zum unmittelbar folgenden Judge-Aufruf gehört.
+**Fertig, wenn:** Beide Modellpfade strukturiert abgeschlossene Smoke-Tests liefern, die
+Ausführungsumgebung (`wsl`, `Linux` oder `Darwin`) in der Telemetrie steht und der
+Astra/max-Preflight zum unmittelbar folgenden Judge-Aufruf gehört.
 
 ### 5. Judges parallel starten
 
@@ -285,9 +280,8 @@ Zusätzlich prüfen:
 - `path:line`-Anker existieren am genannten Ref;
 - Toolfehler/Permission-Denials widersprechen keinem behaupteten Beleg;
 - Fable-Telemetrie nennt canonical Hauptmodell; Hilfsmodelle offenlegen, nicht als Stimme zählen;
-- Astra-Telemetrie bestätigt abgeschlossenen frischen Thread sowie Ausführungsumgebung und
-  Capability-Status; ein WSL-Lauf nennt zusätzlich Distribution, Kernel, Node-, Codex-Version und
-  gemappten Repositorypfad.
+- Astra-Telemetrie bestätigt abgeschlossenen frischen Thread, Ausführungsumgebung und
+  Codex-Version; ein WSL-Lauf nennt zusätzlich Distribution und Kernel.
 
 Wenn nur Markdown verlangt wurde, darf ein kurzer Vorspann mechanisch vor dem einzigen H1 entfernt
 und nur die H1 normalisiert werden. Rawoutput bewahren und Bereinigung offenlegen. Findings,
@@ -352,7 +346,7 @@ reproduziert und jede Änderung der neuen Version vollständig auf den Vertrag z
 
 Nennen: Zielpfade, Judge-/Modellzuordnung, canonical models, jeweiliges Gesamturteil, zentrale
 Übereinstimmungen, Dissens, Quellhash, Berichtshashes, Retries, Titelbereinigungen,
-Hilfsmodellnutzung, Astra-Ausführungsumgebung (`wsl`/`native`) samt Capability-/Versionsdaten und
+Hilfsmodellnutzung, Astra-Ausführungsumgebung (`wsl`/`Linux`/`Darwin`) samt Versionsdaten und
 `UNBEKANNT` gebliebene Prüfungen. Keine Synthese erfinden.
 
 ## Berichtsschema
@@ -456,8 +450,8 @@ SKILL.md
 templates/judge-prompt.md
 templates/consolidation-evaluator-prompt.md
 templates/reviser-prompt.md
+scripts/judge-sandbox.sh
 scripts/run-astra-judge.sh
-scripts/run-astra-codex-wsl.sh
 scripts/run-fable-judge.sh
 scripts/resolve-latest-astra.py
 scripts/check-codex-preflight.py
@@ -466,8 +460,8 @@ scripts/validate-report.py
 scripts/validate-revision.py
 ```
 
-Die bisherigen Namen `run-sol-judge.sh` und `run-sol-codex-wsl.sh` bleiben als warnende
-Kompatibilitäts-Wrapper erhalten und delegieren unverändert an die Astra-Runner.
+Der bisherige Name `run-sol-judge.sh` bleibt als warnender Kompatibilitäts-Wrapper erhalten und
+delegiert unverändert an den Astra-Runner.
 
 Keine Datei importiert oder referenziert einen anderen Skill.
 
@@ -477,7 +471,7 @@ Keine Datei importiert oder referenziert einen anderen Skill.
 2. Fable-Alias fest annehmen → Smoke-Test und canonical `modelUsage`.
 3. Alte Judge-Berichte zulassen → Namensmuster ausdrücklich ausschließen.
 4. Direkt publizieren → Raw → Parse → Stage → Validate → Publish.
-5. Windows-Sandboxfehler ignorieren → Bericht ungültig behandeln.
+5. Sandbox- oder Probenfehler ignorieren → Judge fällt sichtbar aus, Bericht ungültig.
 6. Fable-Hilfsmodell als Stimme zählen → nur als Telemetrie offenlegen.
 7. Runner wird dritter Judge → nur objektive Claims reproduzieren.
 8. Dissens glätten → unverändert ausliefern.
@@ -487,10 +481,8 @@ Keine Datei importiert oder referenziert einen anderen Skill.
     Fehlschlag ohne stillen Fallback abbrechen.
 12. Internen Snapshotpfad als Provenienz abdrucken → öffentliche Quellenbezeichnung verwenden;
     Validator muss jeden `.handoff`-Treffer vor Publikation ablehnen.
-13. Unter Windows immer natives Codex zuerst starten → zuerst WSL-, Node-, Codex- und Pfad-
-    Capabilities prüfen; bei Erfolg WSL als Primärpfad wählen.
-14. Nach WSL-Preflightfehler auf Windows oder Sandbox-Bypass wechseln → hart abbrechen; nur ein
-    fehlender Capability-Check vor dem Providerlauf erlaubt den normalen nativen Windows-Pfad.
+13. Judge unter nativem Windows starten → Runner nur in WSL, Linux oder macOS ausführen.
+14. Nach Preflight- oder Sandboxfehler auf einen ungeschützten Pfad wechseln → hart abbrechen.
 15. Judges direkt zu einer Mischfassung auffordern → erst anonym auswerten, dann separaten Reviser
     ausschließlich gegen den eingefrorenen Revisionsvertrag ausführen.
 16. Unbekannten Dissens sprachlich glätten → als `UNBEKANNT` oder `WIDERSPRUCH_OFFEN` erhalten.
@@ -502,12 +494,11 @@ Keine Datei importiert oder referenziert einen anderen Skill.
 - [ ] Prompts unterscheiden sich sachlich nur in Judge-ID und H1.
 - [ ] Alte Judge-Berichte sind für frische Challenges ausgeschlossen.
 - [ ] Astra mit Reasoning-Effort `max` und Fable liefen frisch und isoliert.
-- [ ] Unter Windows wurde die WSL-Capability vor dem Astra-Preflight geprüft; bei vorhandener WSL-,
-      Node-, Codex-, Astra-Katalog- und Pfad-Capability lief Astra direkt in WSL.
-- [ ] Astra-Telemetrie nennt Ausführungsumgebung und Capability-Status; bei WSL zusätzlich
-      Distribution, Kernel, Node-, Codex-Version und gemappten Repo-Pfad.
-- [ ] Kein Astra-Lauf verwendete einen automatischen Sandbox-Bypass oder wechselte nach einem
-      WSL-Provider-/Auth-/Modell-/Effortfehler still auf Windows.
+- [ ] Beide Judges liefen unter `judge-sandbox.sh` mit bestandenen Negativproben (Schreiben,
+      Ergebnisordner, Windows-Interop).
+- [ ] Astra-Telemetrie nennt Ausführungsumgebung und Codex-Version; bei WSL zusätzlich
+      Distribution und Kernel.
+- [ ] Kein Lauf verwendete einen Sandbox-Bypass oder einen ungeschützten Ersatzpfad.
 - [ ] Astra/max-Preflight lief unmittelbar davor über denselben Modell- und Providerpfad erfolgreich.
 - [ ] Beide lasen denselben Snapshot und dieselben Refs.
 - [ ] Rawoutput/Telemetrie liegen nur im Handoff.

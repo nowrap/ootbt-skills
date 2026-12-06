@@ -60,6 +60,12 @@ may require installed and authenticated CLIs such as:
 - `acli` for Jira
 - `glab` for GitLab
 
+Judges run only inside a filesystem sandbox: `bubblewrap` on Linux and WSL, `sandbox-exec` on
+macOS. The filesystem is read-only apart from the CLIs' own state, the other judges' reports are
+hidden, and negative probes must fail before every run; without a working sandbox the judge fails
+visibly. On Windows, start the judge runners inside WSL (`wsl.exe --exec bash ...`); the Claude and
+Codex CLIs must be installed and signed in there.
+
 Model aliases, provider routes, permissions, and canonical model names are checked live. No model
 or provider mentioned in the documentation is guaranteed to exist in another environment.
 Credentials remain in the respective CLI configuration and must never be copied into prompts,
@@ -67,10 +73,6 @@ reports, or this repository.
 
 For the local OpenCode track, configure an explicit local provider prefix and model ID. Cloud
 fallbacks are not accepted as a replacement for a contracted local model track.
-
-In nowrap's reference setup, OpenCode connects to an Ollama instance running on a Mac mini. This is
-an example deployment topology rather than a requirement; private endpoint and provider settings
-are intentionally not included in this repository.
 
 ## Security
 
