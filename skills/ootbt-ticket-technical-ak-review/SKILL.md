@@ -1,7 +1,7 @@
 ---
 name: ootbt-ticket-technical-ak-review
 description: Use when technical ticket acceptance criteria need review.
-version: 1.0.0
+version: 1.1.0
 author: nowrap (Out-of-the-Box Thinking)
 license: MIT
 platforms: [windows, linux, macos]
@@ -25,7 +25,8 @@ Code-, Konfigurations-, Test- und Dokumentationsstand. Er ist trackerneutral und
 Der Workflow zerlegt das Ticket in kriteriumsweise, kontextarme Prüfaufträge. Faktische Kriterien
 werden nicht unnötig an ein teures Urteilmodell gegeben. Kriterien mit gebündelten Aussagen,
 Systemsemantik oder Architektururteilen werden gezielt stärker geroutet. Fable ist ein
-**Konflikt-Judge**, kein Erstprüfer. Beleg schlägt Modellmehrheit.
+**Konflikt-Judge**, kein Erstprüfer (Ausnahme nur auf ausdrücklichen Wunsch). Beleg schlägt
+Modellmehrheit. Alle Prüfer laufen über das `lib/` dieses Skills in der Judge-Sandbox.
 
 Der Skill ist ein Geschwister-Workflow von `ootbt-dual-judge-markdown-review`, aber kein Aufruf
 oder Spezialfall davon: Prüfgegenstand ist ein Ticket plus Repository-Bestand, nicht eine einzelne
@@ -79,8 +80,9 @@ Laufmanifest stehen.
 
 Nach Auswahl von Jira, YouTrack oder GitLab die passende Sektion aus
 `references/tracker-adapters.md` laden. Toolnamen und Schemas live prüfen; insbesondere keine
-YouTrack-MCP-Namen raten. Ticket-Rohdaten lokal einfrieren, Quelladapter und Abrufzeit
-dokumentieren und Secrets aus Snapshots entfernen.
+YouTrack-MCP-Namen raten. Quelladapter und Abrufzeit dokumentieren. Die Rohantwort bleibt
+**unverändert** und gehasht in `private/ticket/` (für Prüfer ausgeblendet); Prüfer erhalten nur
+ein redigiertes Derivat ohne Secrets mit eigenem Hash. Das Manifest nennt beide Hashes.
 
 **Fertig, wenn:** Die aktuelle Ticket-Originalquelle erfolgreich gelesen und gehasht wurde oder
 der Zugriff sichtbar als `UNBEKANNT` blockiert ist.
@@ -92,18 +94,20 @@ Flüchtige Arbeitsdaten:
 ```text
 <repo-root>/.handoff/<timestamp>_<ticket>_technical-ak-review/
 ├── manifest.json
+├── private/                 ← JUDGE_HIDE_DIR, für alle Prüfer ausgeblendet
+│   ├── ticket/raw.<json|md>  ← Original, unverändert
+│   └── runs/<anonymous-run-id>/
+│       ├── report.md
+│       ├── report.md.raw.jsonl
+│       └── report.md.metrics.json
 ├── ticket/
-│   ├── raw.<json|md>
+│   ├── redacted.<json|md>
 │   ├── criteria-extracted.json
 │   └── criteria-approved.json
 ├── evidence/
 │   ├── repository-manifest.json
 │   └── criterion-<id>.md
 ├── prompts/
-├── runs/<anonymous-run-id>/
-│   ├── prompt.md
-│   ├── raw-output.*
-│   └── metrics.json
 ├── judgments/
 └── staging/
     └── technical-ak-review.md
@@ -127,8 +131,8 @@ Arbeitsordner.
 1. **AK-Text zuerst einfrieren.** Modelle lesen nicht wiederholt das bewegliche Live-Ticket.
 2. **Original und Zerlegung erhalten.** Atomare Teilclaims dürfen die ursprüngliche Reichweite
    weder still erweitern noch verkleinern.
-3. **Ein AK = ein Prozess je Primärspur = eine Ergebnisdatei je Spur.** Sonnet, Terra und
-   OpenCode laufen im TRIAD-Profil getrennt; kein Prozess hängt an einem früheren Modellchat oder
+3. **Ein AK = ein Prozess je Primärspur = eine Ergebnisdatei je Spur.** Claude- und
+   Codex-Spur laufen getrennt; kein Prozess hängt an einem früheren Modellchat oder
    schreibt in eine gemeinsame Append-Datei.
 4. **Relevanter Kontext statt Gesamtrepo.** Pro Auftrag feste Pfade, kleine Ausschnitte und fixe
    Refs; keine vollständige Quelldatei nur aus Bequemlichkeit übergeben.
@@ -205,106 +209,55 @@ antworten kann und keine Platzhalterpfade enthält.
 
 ### 4. Primärprüfer kriteriumsweise und parallel starten
 
-Parallelität ist innerhalb dieser eingefrorenen Phase erlaubt. Der Standard ist das
-**TRIAD-Profil**: pro AK laufen drei frische, gegenseitig blinde Primärprozesse gegen denselben
-Evidence-Shard:
+Parallelität ist innerhalb dieser eingefrorenen Phase erlaubt. Pro AK laufen **zwei** frische,
+gegenseitig blinde Primärprozesse gegen denselben Evidence-Shard, beide über die Runner in `lib/`:
 
-1. Claude **Sonnet** als ausgewogener Hauptprüfer;
-2. OpenAI **GPT-5.6 Terra** als ausgewogenes ChatGPT-/Codex-Gegenstück;
-3. **OpenCode** ausschließlich mit einem vom Nutzer freigegebenen lokalen Ollama-Modell.
-   Zulässig sind nur live verifizierte Modell-IDs unter `<LOCAL_PROVIDER_PREFIX>/*`; externe OpenCode-,
-   OpenRouter- oder Cloud-Provider sind für diese Spur ausgeschlossen.
-
-Damit entstehen pro AK drei getrennte Ergebnisdateien. Keine Primärstimme liest eine andere und
-keine Mehrheit wird automatisch zum Urteil. Ein optionales **LEAN-Profil** mit genau einem
-Primärprüfer ist nur nach ausdrücklicher Wahl oder bei Budget-/Verfügbarkeitsgrenzen zulässig.
-
-#### Modellfamilien und Abstufung
-
-| Rolle | Claude | OpenAI | Einsatz |
+| Klasse | Claude (`lib/run-fable-judge.sh`) | Codex (`lib/run-astra-judge.sh`) | Einsatz |
 |---|---|---|---|
-| stärkste Eskalation | Opus 5 | GPT-5.6 Sol | nur schwierige systemische/urteilsintensive Konflikte |
-| ausgewogener Primärprüfer | Sonnet 5 | GPT-5.6 Terra | Standard je AK im TRIAD-Profil |
-| kostengünstiger Helfer | Haiku | GPT-5.6 Luna | Extraktion, Normalisierung, mechanische Hilfsarbeit; keine unabhängige Hauptstimme ohne Auftrag |
-| schneller Coding-Spezialist | — | GPT-5.3 Codex Spark | optionale kurze Code-Sonde; separate ältere Codex-Familie, **kein** GPT-5.6-Tier und kein Ersatz für Terra |
+| Mittel | `FABLE_MODEL=sonnet` | `ASTRA_MODEL=<neuester Terra-Slug>` | Standard je AK |
+| Stark | `FABLE_MODEL=opus` | `ASTRA_MODEL=<neuester Sol-Slug>`, Effort `max` | Eskalation (Schritt 6) |
+| Spitze | `FABLE_MODEL=fable` | neuester Astra, Effort `max` | Konflikt-Judge (Schritt 6) |
 
-Die OpenAI-Abstufung lautet damit **Sol → Terra → Luna**. Spark gehört zusätzlich in den
-Werkzeugkasten, aber nicht als vermeintliches drittes GPT-5.6-Tier. Modellnamen und Verfügbarkeit
-werden live gesmoke-testet; diese Tabelle ist Routingsemantik, kein Verfügbarkeitsbeweis.
+- Modellnamen live auflösen (`codex debug models`), nie eine Version fest verdrahten. Angefordertes
+  und beobachtetes Modell je Lauf getrennt protokollieren; Codex meldet das Modell nicht
+  (`UNBEKANNT`). Die Klassifikation steuert Toolbudget und `ASTRA_REASONING_EFFORT`, nicht die
+  Zahl der Primärstimmen.
+- Keine Primärstimme liest eine andere; keine Mehrheit wird automatisch zum Urteil.
+- **Fable je AK** ist eine bewusste Ausnahme und nur auf ausdrückliche Wahl des Nutzers zulässig;
+  dann läuft die Claude-Spur dieses AK in Klasse Spitze. Der Konflikt-Judge bleibt ein frischer
+  Lauf mit anonymem Bundle.
+- Ein Profil mit nur **einem** Primärprüfer gibt es nur auf ausdrückliche Wahl des Nutzers, nie
+  automatisch aus Budget- oder Verfügbarkeitsgründen.
+- Ersatz: Scheitert ein Preflight, vor einem Wechsel der Klasse fragen. Nur in ausdrücklich
+  unbeaufsichtigten Läufen eine Klasse tiefer ohne Rückfrage, im Bericht vermerkt. Nie still, nie
+  zwei Klassen; Mittel hat keinen Ersatz. Eine ausgefallene Spur bleibt sichtbar offen.
 
-#### Modellrouting
+Aufruf je AK aus `evidence/` (Prompt-Dateien liegen außerhalb von `private/`):
 
-- **TRIAD-Primärphase:** Sonnet + Terra + OpenCode für jedes AK, unabhängig von dessen Klasse.
-  Die Klassifikation steuert Toolbudget, Reasoning-Effort und spätere Eskalation, nicht die
-  Kardinalität der drei Primärstimmen.
-- **URTEIL oder SYSTEMISCH:** bei unresolved Dissens punktuell Opus 5 oder GPT-5.6 Sol,
-  insbesondere für gebündelte Wirkungsbehauptungen, „typischerweise“, DRY, Vollständigkeit oder
-  Architektursemantik. Beide nicht für triviale Existenzchecks verschwenden.
-- **OpenCode:** ausschließlich lokale Ollama-Modelldiät mit explizitem Providerpräfix
-  `<LOCAL_PROVIDER_PREFIX>/*` und kleinem Kontext. Deshalb strikt ein Auftrag, ein Prozess, eine Ergebnisdatei;
-  kein Gesamtticket, keine ganze Quelldatei, keine Folgeaufträge im selben Chat. Externe Modelle
-  wie `opencode/*`, OpenRouter, Anthropic oder OpenAI sind in dieser Spur verboten. Ist kein
-  lokales Modell technisch nutzbar, bleibt die OpenCode-Spur als sichtbarer technischer Ausfall
-  offen; sie wird nicht durch einen Cloud-Fallback ersetzt.
-- **Sonnet:** frischer Prozess je AK; ausgewogene Claude-Hauptstimme.
-- **Terra:** frischer Codex-Prozess je AK; ausgewogene OpenAI-/ChatGPT-Hauptstimme.
-- **Sol/Opus:** Eskalationsmodelle, nicht planmäßige vierte und fünfte Primärstimme.
-- **Luna/Haiku/Spark:** optionale Helfer oder Sonden; ihre Ergebnisse zählen nur dann als Stimme,
-  wenn der Laufvertrag das ausdrücklich festlegt.
-- **Fable 5:** nie regulärer Primärprüfer; nur Judge nach Eskalation.
+```bash
+JUDGE_HIDE_DIR=<arbeit>/private FABLE_MODEL=sonnet EXPECTED_TITLE="# AK <AK-ID> — Primärprüfung" \
+  bash <skill>/lib/run-fable-judge.sh <arbeit>/prompts/<ak>-claude.md <arbeit>/private/runs/<id>/report.md
+JUDGE_HIDE_DIR=<arbeit>/private ASTRA_MODEL=<terra-slug> ASTRA_REASONING_EFFORT=<effort> \
+  bash <skill>/lib/run-astra-judge.sh <repo-root> <arbeit>/prompts/<ak>-codex.md <arbeit>/private/runs/<id>/report.md
+python3 <skill>/lib/validate-report.py --profile ak --title "# AK <AK-ID> — Primärprüfung" \
+  --report <report.md> --source <arbeit>/evidence/criterion-<id>.md --metrics <report.md>.metrics.json
+```
 
-Das TRIAD-Profil liefert drei Modelldiäten nur, wenn OpenCode tatsächlich über den explizit
-konfigurierten lokalen Provider läuft und nicht dasselbe canonical Modell wie Claude oder OpenAI nutzt.
-Die OpenCode-Konfiguration, Ollama-Basis-URL ohne Credentials, Modell-ID und Telemetrie werden
-vor dem Fan-out erfasst. Ein Cloud-Fallback ist unzulässig. Gleiche Modelle in getrennten
-Prozessen sind kontextisoliert, aber keine zusätzliche Modellfamilie.
+**Sandbox statt Prompt-Disziplin.** Die Runner starten jeden Prüfer unter `lib/judge-sandbox.sh`
+(WSL, Linux oder macOS; unter Windows über `wsl.exe --exec bash …`): Dateisystem nur lesend,
+frisches Wegwerf-Home nur mit Kopien der Login-Dateien, `private/` ausgeblendet, Proben vor jedem
+Lauf. Exit 69 ist ein sichtbarer technischer Ausfall, kein Fachurteil; kein Lauf ohne Sandbox und
+kein Sandbox-Bypass. Gültig ist ein Lauf nur, wenn der Validator terminalen Abschluss, Ergebnistext
+und null Permission-Denials bestätigt. Fehlversuche samt Telemetrie bewahren; Wiederholungen sind
+frisch und enger gescoped. Eine dritte Modellfamilie kommt mit einem weiteren Runner; eine Spur
+außerhalb der Sandbox gibt es nicht.
 
-Vor einer Modellphase Version, Providerpfad, Aliasauflösung, tatsächliches Modell und terminalen
-Abschluss smoke-testen. Nicht still auf ein anderes Modell oder schwächeren Effort fallen.
-
-**CLI-Härtung:** Das erlaubte Shell-Tool ist OS-/Harness-spezifisch. Claude Code kann unter
-Windows trotz `PowerShell`-Hinweisen echte Repo-Sonden als `Bash` emittieren; eine unpassende
-Allowlist führt dann zu Permission-Denials und Turn-Limit-Schleifen. Vor dem Fan-out einen echten
-Read-/Such-/Parser-Smoke-Test über exakt dieselbe Tool-Allowlist ausführen. Wenn `Bash` nötig ist,
-ist es nur im disposable detached Worktree zulässig und dessen Status wird danach geprüft.
-
-Codex `--sandbox read-only` kann unter Windows beim Prozessstart mit
-`CreateProcessWithLogonW failed: 2` scheitern, obwohl das Modell selbst erreichbar ist. Das ist
-ein **technischer Ausfall**, kein Fachurteil. Kein Retry mit vollem Sandbox-Zugriff
-(`danger-full-access`): detached Worktree, read-only Prompt und `git status --short` begrenzen
-weder Zugriffe außerhalb des Repos noch Netzwerk oder ignorierte Dateien. Nur eine separat
-genehmigte, tatsächlich auf Dateisystem- und Netzwerkebene isolierte Umgebung erlaubt einen neuen
-Lauf; sonst die Spur als technischen Ausfall ausweisen.
-
-OpenCode-Modelle müssen einen echten Smoke-Test bestehen. Zulässig sind ausschließlich lokal über
-Ollama angebotene IDs unter `<LOCAL_PROVIDER_PREFIX>/*`. Gibt das lokale Modell Tool-XML nur als
-Text aus oder ignoriert der Standard-`build`-Agent den read-only Vertrag, einen **frischen**,
-projektisolierten One-Shot-Agenten verwenden: eigener Config-/State-Pfad außerhalb des Repos,
-Provider und Modell explizit auf `<LOCAL_PROVIDER_PREFIX>/*`, `permission: {"*":"deny"}` und ein vorab
-erzeugter begrenzter Evidence-Shard. Bei `qwen3-coder-agent` kann `tools: {"*":false}` zu einer
-leeren Ein-Token-Antwort führen; dann Tools im Agentenschema sichtbar lassen, ihre Ausführung aber
-per Permission verweigern, den Shard **inline** in den Nutzerprompt setzen und jeden tatsächlich
-emittierten Tool-Event als ungültigen Lauf verwerfen. Der Shard enthält nur kriteriumsrelevante
-Ausschnitte mit Zeilennummern und festen Refs.
-
-Bei `--format json` kann OpenCode nach dem Primärbericht zusätzliche Titel-/Summary-Housekeeping-
-Schritte emittieren. Als Bericht nur den ersten nichtleeren, mit `reason=stop` abgeschlossenen
-Modellschritt extrahieren; trotzdem Tool-Events im **gesamten** Rohstream prüfen und bei irgendeinem
-Tool-Event den Lauf verwerfen. Report muss bytegleich aus diesem Primärschritt stammen, einen
-erlaubten Urteilswert und den exakten finalen `Fertig:`-Marker besitzen. Scheitert auch dieser
-Modus, zählt die OpenCode-Spur als technischer Ausfall. Kein Wechsel auf `opencode/*`, OpenRouter
-oder einen anderen Cloud-Provider. Fehlgeschlagene Rohlogs bewahren und nicht denselben Prozess
-weiterprompten. Mehrere lokale OpenCode-Prozesse können außerdem dieselbe SQLite-State-DB sperren
-(`database is locked`). Deshalb OpenCode standardmäßig **seriell** fan-outen oder jedem Prozess ein
-nachweislich isoliertes State-Verzeichnis geben; Parallelität der Sonnet-/Terra-Spuren bleibt davon
-unberührt.
-
-Shell-Zugriff kann trotz gesperrtem `Write`-Tool Dateien erzeugen. Primärprüfer deshalb im
-disposable detached Worktree starten, ihren `git status --short` vorher/nachher vergleichen und
-jeden Schreibversuch als Policy-Verstoß behandeln. Toolaufrufe im Prompt begrenzen, `max-turns`
-oberhalb dieses Budgets setzen und nur `subtype=success`, terminalen Abschluss, Ergebnistext und
-null Permission-Denials akzeptieren. Fehlversuche samt Telemetrie bewahren; Wiederholungen sind
-frisch und enger gescoped.
+**Optionale lokale Zusatzspur (Ollama über OpenCode).** Nur auf ausdrücklichen Wunsch, zählt nie
+als Primärstimme und ersetzt keine. Sie läuft ebenfalls unter der Sandbox
+(`bash <skill>/lib/judge-sandbox.sh <arbeit>/private -- opencode run …`), ausschließlich mit einem
+live geprüften lokalen Modell unter einem explizit konfigurierten lokalen Provider; kein Cloud-
+Fallback. Ein Auftrag je frischem Prozess, Shard inline, jeder Tool-Event macht den Lauf ungültig.
+Fällt das lokale Modell aus, bleibt die Zusatzspur sichtbar offen.
 
 Unmittelbar vor dem Rendern Branch und HEAD des steuernden Checkouts erneut erfassen. Hat sich ein
 beweglicher Branch nach dem Einfrieren verändert, bleibt das Review am ursprünglichen Ziel-SHA;
@@ -313,7 +266,7 @@ der spätere Stand wird sichtbar als nicht geprüft ausgewiesen und nicht still 
 Der Einzelauftrag folgt `templates/criterion-review-prompt.md` und endet mit
 `Fertig: <konkrete Ergebnisdatei>`.
 
-**Fertig, wenn:** Im TRIAD-Profil pro AK drei formal gültige Primärberichte oder je Spur ein
+**Fertig, wenn:** Pro AK zwei validierte Primärberichte oder je Spur ein
 sichtbarer technischer Ausfall vorliegen; fehlende Kriterien oder Spuren werden nie still
 ausgelassen.
 
@@ -344,9 +297,8 @@ alle empfehlungsändernden Zahlen, Pfade und Tests reproduziert sind.
 ### 6. Nur getriggert eskalieren
 
 Eine zusätzliche, claimbezogene Gegenprüfung wird nur gestartet, wenn mindestens ein Trigger
-vorliegt. Sie ist keine weitere reguläre Primärspur: Im `LEAN`-Profil kann sie die zweite
-Modellantwort sein, im `TRIAD`-Profil ist sie eine fokussierte Zusatzprüfung nach den drei bereits
-abgeschlossenen Primärprozessen.
+vorliegt. Sie ist keine weitere reguläre Primärspur, sondern eine fokussierte Zusatzprüfung nach
+den abgeschlossenen Primärprozessen.
 
 - AK bündelt mehrere Wirkungen oder hat `URTEIL`/`SYSTEMISCH`/`NEGATIV`;
 - absolute Aussage wie „alle“, „keine“, „einzige“, „vollständig“, „immer“, „nie“;
@@ -357,10 +309,13 @@ abgeschlossenen Primärprozessen.
 - der Runner findet ein entscheidungsänderndes Gegenbeispiel.
 
 Die zusätzliche Gegenprüfung erhält nur den strittigen Claim, den nötigen Evidence-Shard, Triggergrund und
-fixe Refs. Sie läuft in einer **anderen Modellfamilie**, wenn verfügbar. Ihre Aufgabe ist
-Gegenprüfung, nicht Bestätigung.
+fixe Refs. Sie läuft eine Klasse höher (Stark) über denselben Runner, bevorzugt in der Familie,
+deren Primärstimme nicht die strittige These vertritt. Ihre Aufgabe ist Gegenprüfung, nicht
+Bestätigung.
 
-Bleibt danach ein entscheidungsrelevanter Dissens, wird ein anonymes Judge-Bundle gebaut:
+Bleibt danach ein **belegter** entscheidungsrelevanter Dissens, wird ein anonymes Judge-Bundle
+gebaut. Belegt heißt: beide Seiten nennen eine reproduzierbare Fundstelle; eine Gegenthese ohne
+Fundstelle ist kein Dissens, sondern `UNBELEGT`.
 
 ```text
 AK-ID und Originaltext
@@ -371,7 +326,8 @@ fixe Refs und reproduzierbare Prüfkommandos
 keine Modellnamen, keine Urheberhinweise
 ```
 
-Fable 5 entscheidet dieses Bundle in einer frischen Instanz mit
+Fable (Klasse Spitze, `FABLE_MODEL=fable`, `lib/run-fable-judge.sh`) entscheidet dieses Bundle in
+einer frischen Instanz mit
 `TRÄGT | ÜBERZOGEN | FALSCH | UNBELEGT` und separater Sicherheit
 `VERIFIZIERT | PLAUSIBEL | UNBEKANNT | WIDERSPRUCH`. Fable darf zusätzliche kleine Gegenprüfungen
 am eingefrorenen Bestand ausführen, aber keinen neuen Gesamtreview beginnen. Das Judge-Urteil ist
@@ -504,17 +460,17 @@ kompensiert.
 
 1. **Alle AKs in einen Prompt kippen.** Kontext und Zustände vermischen sich. → Ein AK je Prozess
    und je Primärspur eine eigene Ergebnisdatei.
-2. **TRIAD per Mehrheit entscheiden.** Drei gleiche Stimmen sind kein Beweis. → Belege einzeln
-   gaten; Dissens erhalten und nur triggerbasiert eskalieren.
-3. **Opus oder Sol für triviale Fakten verwenden.** Teuer ohne Urteilsvorteil. → Nur punktuell
+2. **Primärstimmen per Mehrheit entscheiden.** Zwei gleiche Stimmen sind kein Beweis. → Belege
+   einzeln gaten; Dissens erhalten und nur triggerbasiert eskalieren.
+3. **Stark oder Spitze für triviale Fakten verwenden.** Teuer ohne Urteilsvorteil. → Nur punktuell
    eskalieren.
-4. **Spark als GPT-5.6-Unterstufe behandeln.** Spark ist ein separater GPT-5.3-Codex-
-   Geschwindigkeitsspezialist. → Sol/Terra/Luna als 5.6-Abstufung verwenden.
-5. **Fable als Erstprüfer einsetzen.** Judge-Rolle geht verloren. → Nur Konfliktbundle.
-6. **OpenCode Folgeaufträge geben.** Kleiner Kontext läuft voll. → Frischer Prozess und eigene
-   Datei pro Kriterium.
-7. **OpenCode auf ein Cloud-Modell routen.** Verletzt die vertraglich lokale Ollama-Spur. → Nur
-   `<LOCAL_PROVIDER_PREFIX>/*`; bei lokalem Ausfall technische Lücke offen ausweisen, niemals Cloud-Fallback.
+4. **Modellversion fest verdrahten.** → Klasse nennen, Slug live auflösen.
+5. **Fable still als Erstprüfer einsetzen.** Judge-Rolle geht verloren. → Nur Konfliktbundle,
+   außer der Nutzer wählt es ausdrücklich.
+6. **Prüfer außerhalb der Sandbox starten.** Prompt-Regeln begrenzen keine Schreibzugriffe. → Nur
+   über die `lib/`-Runner.
+7. **Eine Spur still auslassen oder herabstufen.** → Ausfall sichtbar ausweisen; Ersatz nur nach
+   Rückfrage.
 8. **Eine frische Instanz als neue Modelldiät zählen.** Kontextisolation ist keine
    Familienunabhängigkeit. → Canonical Modelle und Provider offenlegen.
 9. **Ticket-ID als Codebeleg.** Commit-Subject oder Kommentar beweist keine Erfüllung. → Zielbaum.
@@ -537,16 +493,14 @@ kompensiert.
 - [ ] Scope enthält nur die ausdrücklich gewünschten technischen AKs.
 - [ ] Alle Repo-Roots und Zielstände sind als volle SHAs fixiert.
 - [ ] Original-AKs, atomare Subclaims und Klassifikation sind nachvollziehbar.
-- [ ] Im TRIAD-Profil besitzt jedes AK je einen getrennten Sonnet-, Terra- und OpenCode-Lauf mit
+- [ ] Jedes AK besitzt je einen getrennten Claude- und Codex-Lauf über die `lib/`-Runner mit
       eigener Ergebnisdatei oder einem sichtbaren technischen Ausfall.
-- [ ] OpenCode-/Kleinmodell-Shards enthalten feste Pfade und keinen monolithischen Kontext.
-- [ ] Canonical Modelle bestätigen Sonnet, Terra und ein ausschließlich lokales, explizit
-      konfiguriertes OpenCode-Modell; kein OpenCode-Cloud-Fallback wurde als Primärspur gewertet.
+- [ ] Shards enthalten feste Pfade und keinen monolithischen Kontext.
+- [ ] Angeforderte Klasse und beobachtetes Modell sind je Lauf protokolliert; kein stiller Ersatz.
 - [ ] Gleiche Familien werden nicht doppelt als Modelldiät gezählt.
-- [ ] Sol und Opus wurden nur für echte Urteils-/Systemeskalationen eingesetzt; Luna, Haiku und
-      Spark nur in der im Laufvertrag ausgewiesenen Helferrolle.
 - [ ] Jede Zweitprüfung nennt einen deterministischen Eskalationstrigger.
-- [ ] Fable wurde nur als frischer, anonymer Konflikt-Judge eingesetzt.
+- [ ] Fable lief nur als frischer, anonymer Konflikt-Judge oder auf ausdrücklichen Wunsch je AK.
+- [ ] Das Ticket-Original liegt unverändert in `private/`; Prüfer sahen nur das redigierte Derivat.
 - [ ] Positive Belegadressen wurden am fixen Commit reproduziert.
 - [ ] Negative/absolute Claims besitzen ausreichende Sonden oder bleiben `UNBEKANNT`.
 - [ ] Testbehauptungen stammen aus echten abgeschlossenen Testläufen.

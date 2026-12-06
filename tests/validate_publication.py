@@ -63,7 +63,7 @@ REQUIRED_FILES = {
         "references/tracker-adapters.md",
         "templates/criterion-review-prompt.md",
         "templates/ak-disposition-prompt.md",
-    },
+    } | LIB_FILES,
 }
 
 

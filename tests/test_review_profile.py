@@ -26,7 +26,7 @@ Nur gelesen, nichts ausgeführt; Laufzeitverhalten UNBEKANNT. {filler}
 
 
 class ReviewProfileTest(unittest.TestCase):
-    def validate(self, report: str) -> subprocess.CompletedProcess[str]:
+    def validate(self, report: str, profile: str = "review") -> subprocess.CompletedProcess[str]:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / "r.md").write_text(report, encoding="utf-8")
@@ -36,7 +36,7 @@ class ReviewProfileTest(unittest.TestCase):
                 encoding="utf-8",
             )
             return subprocess.run(
-                [sys.executable, str(VALIDATOR), "--profile", "review", "--title", "# Review — Judge A",
+                [sys.executable, str(VALIDATOR), "--profile", profile, "--title", "# Review — Judge A",
                  "--report", str(root / "r.md"), "--source", str(root / "MANIFEST.txt"), "--metrics", str(root / "m.json")],
                 capture_output=True, text=True,
             )
@@ -54,6 +54,40 @@ class ReviewProfileTest(unittest.TestCase):
         done = self.validate(REPORT.format(filler="Begründung. " * 40).replace("## Befunde", "## Notizen"))
         self.assertNotEqual(done.returncode, 0)
         self.assertIn("## Befunde", done.stderr)
+
+
+class AkProfileTest(ReviewProfileTest):
+    AK = """# Review — Judge A
+
+## Urteil
+
+TEILWEISE_LAUT_REVIEW. {filler}
+
+## Subclaim-Matrix
+
+| Subclaim | Status | Beleg |
+|---|---|---|
+| A | BELEGT | `abc:src/x.py:3` |
+
+## Methodenlimit
+
+Nur gelesen, keine Tests ausgeführt; Laufzeit UNBEKANNT. {filler}
+"""
+
+    def validate(self, report: str) -> subprocess.CompletedProcess[str]:  # type: ignore[override]
+        return super().validate(report, profile="ak")
+
+    def test_accepts_three_section_review(self) -> None:
+        done = self.validate(self.AK.format(filler="Begründung. " * 20))
+        self.assertEqual(done.returncode, 0, done.stderr)
+
+    def test_accepts_merge_recommendation_as_verdict(self) -> None:
+        done = self.validate(self.AK.format(filler="Begründung. " * 20).replace("TEILWEISE_LAUT_REVIEW", "MERGEN"))
+        self.assertNotEqual(done.returncode, 0)
+
+    def test_rejects_missing_findings_section(self) -> None:
+        done = self.validate(self.AK.format(filler="Begründung. " * 20).replace("## Subclaim-Matrix", "## Notizen"))
+        self.assertIn("## Subclaim-Matrix", done.stderr)
 
 
 if __name__ == "__main__":

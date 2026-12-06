@@ -12,6 +12,9 @@ MARKDOWN_HEADINGS=[
 "## Grenzen der Methode","## Offene Punkte / UNBEKANNT"]
 # Generic review (ootbt-review): verdict, findings, method limits.
 REVIEW_HEADINGS=["## Gesamturteil","## Befunde","## Methodengrenzen"]
+# Per-criterion primary review (ootbt-ticket-technical-ak-review).
+AK_HEADINGS=["## Urteil","## Subclaim-Matrix","## Methodenlimit"]
+AK_VERDICTS=["ERFÜLLT_LAUT_REVIEW","TEILWEISE_LAUT_REVIEW","NICHT_NACHGEWIESEN","WIDERSPRUCH","UNBEKANNT"]
 VERDICTS=["TRÄGT","TRÄGT MIT ÄNDERUNGEN","TRÄGT NICHT","NICHT BELASTBAR","WIDERLEGT","UNBEKANNT",
 "MERGEN","NACH KORREKTUR","NICHT MERGEN"]
 SECRET_PATTERNS=[
@@ -27,8 +30,9 @@ def main()->int:
     p.add_argument("--expected-provider"); p.add_argument("--expected-requested-model")
     p.add_argument("--expected-observed-model"); p.add_argument("--require-thread-id",action="store_true")
     p.add_argument("--require-metric",action="append",default=[])
-    p.add_argument("--profile",choices=["markdown","review"],default="markdown"); a=p.parse_args()
-    HEADINGS=MARKDOWN_HEADINGS if a.profile=="markdown" else REVIEW_HEADINGS
+    p.add_argument("--profile",choices=["markdown","review","ak"],default="markdown"); a=p.parse_args()
+    HEADINGS={"markdown":MARKDOWN_HEADINGS,"review":REVIEW_HEADINGS,"ak":AK_HEADINGS}[a.profile]
+    verdicts=AK_VERDICTS if a.profile=="ak" else VERDICTS
     report=Path(a.report); source=Path(a.source); metrics=Path(a.metrics); errors=[]
     for f,label in [(report,"report"),(source,"source"),(metrics,"metrics")]:
         if not f.is_file(): fail(f"missing {label}: {f}",errors)
@@ -43,16 +47,16 @@ def main()->int:
         if lines.count(h)!=1: fail(f"heading must occur once: {h}",errors)
         else: pos.append(lines.index(h))
     if len(pos)==len(HEADINGS) and pos!=sorted(pos): fail("required headings are out of order",errors)
-    if len(text)<1200: fail("report is too short to be substantive",errors)
-    start=text.find("## Gesamturteil"); end=text.find("\n## ",start+1)
+    if len(text)<(600 if a.profile=="ak" else 1200): fail("report is too short to be substantive",errors)
+    start=text.find(HEADINGS[0]); end=text.find("\n## ",start+1)
     verdict_block=text[start:end if end>0 else len(text)]
-    if not any(v in verdict_block for v in VERDICTS): fail("no allowed verdict in Gesamturteil",errors)
+    if not any(v in verdict_block for v in verdicts): fail(f"no allowed verdict in {HEADINGS[0]}",errors)
     if a.profile=="markdown":
         claim_block=text[text.find("## Claim-Matrix"):text.find("## Detailprüfung der Behauptungen")]
         required_columns=["ID","Tragende Aussage","Belegstatus","Stand/Ref","Gegenprüfung","Auswirkung"]
         if not all(column in claim_block for column in required_columns): fail("claim matrix lacks required columns",errors)
         if not any(status in claim_block for status in ["BELEGT","PLAUSIBEL","UNBEKANNT","WIDERSPRUCH"]): fail("claim matrix has no allowed evidence status",errors)
-    method_heading="## Grenzen der Methode" if a.profile=="markdown" else "## Methodengrenzen"
+    method_heading="## Grenzen der Methode" if a.profile=="markdown" else HEADINGS[-1]
     start=text.find(method_heading); end=text.find("\n## ",start+1)
     method_block=text[start:end if end>0 else len(text)]
     if len(method_block.strip()) < 80: fail(f"{method_heading} is not substantive",errors)
