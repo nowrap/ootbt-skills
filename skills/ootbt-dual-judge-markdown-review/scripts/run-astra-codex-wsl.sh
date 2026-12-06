@@ -20,5 +20,14 @@ if [ "$#" -ne 4 ]; then
   echo "Usage: $0 <repo-root> <model> <reasoning-effort> <instruction>" >&2
   exit 2
 fi
+# No MCP servers or agentbus in judge runs: disable every configured server by name.
+SERVERS="$("$CODEX_BIN" mcp list --json </dev/null | python3 -c 'import json,sys; print("\n".join(s["name"] for s in json.load(sys.stdin)))')" \
+  || { echo "ERROR: cannot list Codex MCP servers to disable them" >&2; exit 69; }
+MCP_OFF=()
+while IFS= read -r server; do
+  [ -n "$server" ] && MCP_OFF+=(-c "mcp_servers.$server.enabled=false")
+done <<<"$SERVERS"
+export AGENTBUS_TEAM=off
+# Closed stdin: codex exec otherwise may wait for additional input and hang.
 exec "$CODEX_BIN" exec -C "$1" -s read-only --ephemeral -m "$2" \
-  -c "model_reasoning_effort=\"$3\"" --json "$4"
+  -c "model_reasoning_effort=\"$3\"" "${MCP_OFF[@]}" --json "$4" </dev/null

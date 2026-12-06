@@ -221,6 +221,38 @@ class ToolingSmokeTest(unittest.TestCase):
             self.assertEqual(parsed["model"], "claude-fable-5-1")
             self.assertEqual(parsed["helper_models"], ["claude-haiku-helper"])
 
+    def test_claude_parser_joins_all_report_blocks_from_stream(self) -> None:
+        rows = [
+            {"type": "assistant", "message": {"content": [{"type": "text", "text": "Status: reading files."}]}},
+            {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Read"}]}},
+            {"type": "assistant", "message": {"content": [{"type": "text", "text": "# Review\n\nPart 1"}]}},
+            {"type": "assistant", "message": {"content": [{"type": "text", "text": "Part 2"}]}},
+            {
+                "type": "result",
+                "result": "Part 2",
+                "is_error": False,
+                "modelUsage": {"claude-fable-5-1": {"inputTokens": 2, "outputTokens": 3}},
+                "permission_denials": [],
+            },
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            raw = root / "raw.jsonl"
+            report = root / "report.md"
+            metrics = root / "metrics.json"
+            raw.write_text("\n".join(json.dumps(row) for row in rows) + "\n", encoding="utf-8")
+            completed = subprocess.run(
+                [sys.executable, str(SCRIPTS / "parse-agent-output.py"), "claude", str(raw), str(report), str(metrics)],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+            text = report.read_text(encoding="utf-8")
+            self.assertTrue(text.startswith("# Review"), text)
+            self.assertIn("Part 1", text)
+            self.assertIn("Part 2", text)
+            self.assertNotIn("Status: reading files.", text)
+
     def test_report_validator_enforces_contract_and_permission_gate(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

@@ -34,10 +34,30 @@ def codex(path: Path):
     return texts[-1], {"provider":"openai-codex","model":None,"thread_id":thread,"input_tokens":max(inp-cache,0),"cached_input_tokens":cache,"output_tokens":out,"total_tokens":max(inp-cache,0)+cache+out,"cost_usd":None,"terminal_completion":True}
 
 
+def claude_stream(raw: str):
+    # stream-json: the report is every assistant text block after the last tool call,
+    # not only the final "result" (which holds just the last block).
+    result=None; blocks=[]
+    for n,line in enumerate(raw.splitlines(),1):
+        if not line.strip(): continue
+        try: row=json.loads(line)
+        except json.JSONDecodeError as e: raise ValueError(f"invalid Claude stream line {n}: {e}") from e
+        if row.get("type")=="result": result=row
+        if row.get("type")!="assistant": continue
+        for block in (row.get("message") or {}).get("content") or []:
+            if block.get("type")=="tool_use": blocks=[]
+            elif block.get("type")=="text" and isinstance(block.get("text"),str): blocks.append(block["text"])
+    if result is None: raise ValueError("Claude stream has no result event")
+    return result, ("\n\n".join(blocks) if blocks else None)
+
+
 def claude(path: Path):
-    try: data=json.loads(path.read_text(encoding="utf-8",errors="strict"))
-    except json.JSONDecodeError as e: raise ValueError(f"invalid Claude JSON: {e}") from e
+    raw=path.read_text(encoding="utf-8",errors="strict")
+    try: data=json.loads(raw); final=None
+    except json.JSONDecodeError:
+        data,final=claude_stream(raw)
     if not isinstance(data,dict) or not isinstance(data.get("result"),str): raise ValueError("Claude has no textual result")
+    if final is not None: data=dict(data,result=final)
     if data.get("is_error") is True: raise ValueError("Claude marked run as error")
     usage=data.get("modelUsage") if isinstance(data.get("modelUsage"),dict) else {}
     inp=cache=out=0; cost=0.0; models=[]
