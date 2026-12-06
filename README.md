@@ -12,6 +12,13 @@ file, code, a web page, a plan, or a claim. The orchestrator then reproduces eve
 at the source itself and reports a claim matrix in the chat. Each skill has a default model class
 (top tier here), can be re-ranked per task, and never falls back to a weaker model silently.
 
+### `ootbt-mr-review`
+
+Reviews GitLab merge requests against their ticket acceptance criteria. A Codex judge and a
+Claude judge review the same frozen code trees blind; the Claude verdict is sealed by hash before
+a separate audit run checks the Codex claims line by line. Green CI or a model never authorizes a
+merge on its own.
+
 ### `ootbt-dual-judge-markdown-review`
 
 Challenges plans, implementation reports, and factual Markdown with two fresh, mutually blind

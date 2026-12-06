@@ -45,6 +45,11 @@ class ReviewProfileTest(unittest.TestCase):
         done = self.validate(REPORT.format(filler="Begründung. " * 40))
         self.assertEqual(done.returncode, 0, done.stderr)
 
+    def test_accepts_merge_recommendation_as_verdict(self) -> None:
+        report = REPORT.format(filler="Begründung. " * 40).replace("TRÄGT MIT ÄNDERUNGEN", "NACH KORREKTUR")
+        done = self.validate(report)
+        self.assertEqual(done.returncode, 0, done.stderr)
+
     def test_rejects_missing_findings_section(self) -> None:
         done = self.validate(REPORT.format(filler="Begründung. " * 40).replace("## Befunde", "## Notizen"))
         self.assertNotEqual(done.returncode, 0)

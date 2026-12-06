@@ -12,7 +12,8 @@ MARKDOWN_HEADINGS=[
 "## Grenzen der Methode","## Offene Punkte / UNBEKANNT"]
 # Generic review (ootbt-review): verdict, findings, method limits.
 REVIEW_HEADINGS=["## Gesamturteil","## Befunde","## Methodengrenzen"]
-VERDICTS=["TRÄGT","TRÄGT MIT ÄNDERUNGEN","TRÄGT NICHT","NICHT BELASTBAR","WIDERLEGT","UNBEKANNT"]
+VERDICTS=["TRÄGT","TRÄGT MIT ÄNDERUNGEN","TRÄGT NICHT","NICHT BELASTBAR","WIDERLEGT","UNBEKANNT",
+"MERGEN","NACH KORREKTUR","NICHT MERGEN"]
 SECRET_PATTERNS=[
 re.compile(r"(?i)(?:api[_-]?key|token|secret|password)\s*[:=]\s*[`\"']?[A-Za-z0-9_./+=-]{24,}"),
 re.compile(r"\b(?:sk-|ghp_|glpat-)[A-Za-z0-9_-]{16,}"),
