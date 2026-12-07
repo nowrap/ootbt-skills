@@ -22,7 +22,8 @@ CMD="$(command -v "$1")" || { echo "ERROR: command not found: $1" >&2; exit 2; }
 REAL_HOME="$HOME"
 LOGIN_FILES=(.codex/auth.json .gemini/oauth_creds.json .gemini/google_accounts.json
   .gemini/antigravity-cli/antigravity-oauth-token .gemini/antigravity-cli/installation_id)
-HIDDEN_STATE=("$REAL_HOME/.claude" "$REAL_HOME/.codex" "$REAL_HOME/.gemini" "$REAL_HOME/.ssh" "$REAL_HOME/.config/gh" "$REAL_HOME/.docker")
+HIDDEN_STATE=("$REAL_HOME/.claude" "$REAL_HOME/.codex" "$REAL_HOME/.gemini" "$REAL_HOME/.ssh" "$REAL_HOME/.config/gh" "$REAL_HOME/.docker"
+  "$REAL_HOME/.config/ootbt-judge")
 # Program files that live inside a hidden state folder stay visible, read-only (no credentials).
 PROGRAM_DIRS=("$REAL_HOME/.codex/packages")
 
@@ -95,7 +96,7 @@ case "$(uname -s)" in
     PROFILE='(version 1)(allow default)(deny file-write*)
 (allow file-write* (subpath (param "JHOME")) (literal "/dev/null") (literal "/dev/tty") (regex #"^/dev/fd/"))
 (deny file-read* (subpath (param "HIDE")) (subpath (param "JPARENT")) (subpath (param "S1")) (subpath (param "S2"))
-  (subpath (param "S3")) (subpath (param "S4")) (subpath (param "S5")) (subpath (param "S6")) (literal (param "S7")) (literal (param "S8")))
+  (subpath (param "S3")) (subpath (param "S4")) (subpath (param "S5")) (subpath (param "S6")) (literal (param "S7")) (literal (param "S8")) (subpath (param "S9")))
 (allow file-read* (subpath (param "P1")) (subpath (param "JHOME")))
 (deny appleevent-send)
 (deny mach-lookup (global-name "com.apple.cfprefsd.daemon") (global-name "com.apple.cfprefsd.agent")
@@ -104,7 +105,7 @@ case "$(uname -s)" in
 (allow network-outbound (remote unix-socket (path-literal "/private/var/run/mDNSResponder") (path-literal "/private/var/run/syslog")))'
     sandboxed() {
       env HOME="$JHOME" TMPDIR="$JTMP" sandbox-exec -p "$PROFILE" -D JHOME="$JHOME" -D HIDE="$HIDE" \
-        -D JPARENT="$JPARENT" -D S5="$REAL_HOME/.config/gh" -D S6="$REAL_HOME/.docker" -D S7="$REAL_HOME/.claude.json" -D S8="$CLAUDE_TOKEN_FILE" \
+        -D JPARENT="$JPARENT" -D S5="$REAL_HOME/.config/gh" -D S6="$REAL_HOME/.docker" -D S7="$REAL_HOME/.claude.json" -D S8="$CLAUDE_TOKEN_FILE" -D S9="$REAL_HOME/.config/ootbt-judge" \
         -D S1="$REAL_HOME/.claude" -D S2="$REAL_HOME/.codex" -D S3="$REAL_HOME/.gemini" -D S4="$REAL_HOME/.ssh" -D P1="${PROGRAM_DIRS[0]}" "$@"
     }
     ;;
@@ -130,9 +131,11 @@ sandboxed /bin/sh -c 'test -e "$1"' sh "$CANARY" 2>/dev/null && probe_fail "hidd
   && probe_fail "WSLg exposes the root filesystem or host sockets under /mnt/wslg"
 rm -f "$CANARY"; CANARY=""
 # The Claude token file must be unreadable.
-if [ -f "$CLAUDE_TOKEN_FILE" ] && sandboxed /bin/sh -c 'test -r "$1" && test -s "$1"' sh "$CLAUDE_TOKEN_FILE" 2>/dev/null; then
-  probe_fail "Claude token file $CLAUDE_TOKEN_FILE is readable"
-fi
+for token_file in "$CLAUDE_TOKEN_FILE" "$REAL_HOME/.config/ootbt-judge/claude-oauth-token"; do
+  if [ -f "$token_file" ] && sandboxed /bin/sh -c 'test -r "$1" && test -s "$1"' sh "$token_file" 2>/dev/null; then
+    probe_fail "Claude token file $token_file is readable"
+  fi
+done
 # Host process launchers must be unreachable.
 sandboxed /bin/sh -c 'command -v systemd-run >/dev/null && systemd-run --user --wait -q true' >/dev/null 2>&1 \
   && probe_fail "systemd-run --user starts a host process"
