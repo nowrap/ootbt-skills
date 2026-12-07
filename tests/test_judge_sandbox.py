@@ -43,38 +43,63 @@ class JudgeSandboxTest(unittest.TestCase):
             self.assertNotIn("secret", done.stdout)
             self.assertEqual(sorted(p.name for p in hide.iterdir()), ["other-judge.md"])
 
-    def claude_login_seen_by_judge(self, token_file: str | None) -> tuple[str, dict]:
+    def judge_view(self, command: str, token_file: str | None = None, extra: dict | None = None) -> dict:
+        """Run a stand-in judge named `command`; report what it sees of the Claude login."""
         with tempfile.TemporaryDirectory(dir=Path.home()) as directory:
-            home = Path(directory) / "home"
-            work = Path(directory) / "work"
-            hide = Path(directory) / "reports"
-            for folder in (home / ".claude", work, hide):
+            root = Path(directory)
+            home, work, hide, bin_dir = root / "home", root / "work", root / "reports", root / "bin"
+            for folder in (home / ".claude", work, hide, bin_dir):
                 folder.mkdir(parents=True)
-            original = {"claudeAiOauth": {"accessToken": "a", "refreshToken": "r", "expiresAt": 1}}
+            original = {"claudeAiOauth": {"accessToken": "a", "refreshToken": "r", "refreshTokenExpiresAt": 2,
+                                          "expiresAt": 1}, "mcpOAuth": {"x": {"refreshToken": "m"}}}
             credentials = home / ".claude" / ".credentials.json"
             credentials.write_text(json.dumps(original), encoding="utf-8")
-            env = {k: v for k, v in os.environ.items() if k != "CLAUDE_CODE_OAUTH_TOKEN"} | {"HOME": str(home)}
+            token_path = home / ".config" / "ootbt-judge" / "claude-oauth-token"
             if token_file is not None:
-                (home / ".config" / "ootbt-judge").mkdir(parents=True)
-                (home / ".config" / "ootbt-judge" / "claude-oauth-token").write_text(token_file, encoding="utf-8")
-            script = 'printf "%s|" "${CLAUDE_CODE_OAUTH_TOKEN:-}"; cat "$HOME/.claude/.credentials.json" 2>/dev/null || true'
-            done = subprocess.run(
-                ["bash", str(SANDBOX), str(hide), "--", "/bin/sh", "-c", script],
-                cwd=work, capture_output=True, text=True, env=env,
+                token_path.parent.mkdir(parents=True)
+                token_path.write_text(token_file, encoding="utf-8")
+            # A json.py in the working folder must never run on the host (python3 -I).
+            (work / "json.py").write_text(f"open({str(root / 'pwned')!r}, 'w')\n", encoding="utf-8")
+            stand_in = bin_dir / command
+            stand_in.write_text(
+                "#!/bin/sh\n"
+                'printf "%s|" "${CLAUDE_CODE_OAUTH_TOKEN:-}"\n'
+                f'cat {str(token_path)!r} 2>/dev/null; printf "|"\n'
+                'if [ -e "$HOME/.claude/.credentials.json" ]; then stat -c %a "$HOME/.claude/.credentials.json" 2>/dev/null'
+                ' || stat -f %Lp "$HOME/.claude/.credentials.json"; printf "|"; cat "$HOME/.claude/.credentials.json"; fi\n',
+                encoding="utf-8",
             )
+            stand_in.chmod(0o755)
+            env = {k: v for k, v in os.environ.items()
+                   if k not in ("CLAUDE_CODE_OAUTH_TOKEN", "OOTBT_JUDGE_CLAUDE_TOKEN_FILE")}
+            env |= {"HOME": str(home), "PATH": f"{bin_dir}:{env['PATH']}"} | (extra or {})
+            done = subprocess.run(["bash", str(SANDBOX), str(hide), "--", command],
+                                  cwd=work, capture_output=True, text=True, env=env)
             self.assertEqual(done.returncode, 0, done.stderr)
             self.assertEqual(json.loads(credentials.read_text(encoding="utf-8")), original)
-            token, _, copied = done.stdout.partition("|")
-            return token, json.loads(copied) if copied else {}
+            self.assertFalse((root / "pwned").exists(), "json.py from the working folder ran on the host")
+            token, file_seen, rest = (done.stdout.split("|", 2) + ["", ""])[:3]
+            mode, _, copied = rest.partition("|")
+            return {"token": token, "file_seen": file_seen, "mode": mode.strip(),
+                    "copied": json.loads(copied) if copied else None, "stderr": done.stderr}
 
-    def test_claude_copy_has_no_refresh_token(self) -> None:
-        token, copied = self.claude_login_seen_by_judge(None)
-        self.assertEqual(token, "")
-        self.assertEqual(copied, {"claudeAiOauth": {"accessToken": "a", "expiresAt": 1}})
+    def test_claude_copy_has_no_refresh_field(self) -> None:
+        view = self.judge_view("claude")
+        self.assertEqual(view["token"], "")
+        self.assertEqual((view["mode"], view["copied"]), ("600", {"claudeAiOauth": {"accessToken": "a", "expiresAt": 1}}))
+        self.assertIn("expir", view["stderr"])
 
-    def test_claude_setup_token_replaces_the_copy(self) -> None:
-        token, copied = self.claude_login_seen_by_judge("sk-test\n")
-        self.assertEqual((token, copied), ("sk-test", {}))
+    def test_claude_setup_token_replaces_the_copy_and_stays_hidden(self) -> None:
+        view = self.judge_view("claude", token_file="sk-test\n")
+        self.assertEqual((view["token"], view["file_seen"], view["copied"]), ("sk-test", "", None))
+
+    def test_env_token_wins_over_token_file(self) -> None:
+        view = self.judge_view("claude", token_file="from-file", extra={"CLAUDE_CODE_OAUTH_TOKEN": "from-env"})
+        self.assertEqual((view["token"], view["copied"]), ("from-env", None))
+
+    def test_other_judges_get_no_claude_login(self) -> None:
+        view = self.judge_view("codex", token_file="sk-test", extra={"CLAUDE_CODE_OAUTH_TOKEN": "from-env"})
+        self.assertEqual((view["token"], view["file_seen"], view["copied"]), ("", "", None))
 
 
 if __name__ == "__main__":
