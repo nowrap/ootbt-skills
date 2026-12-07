@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Fable judge. Runs inside WSL, Linux or macOS under judge-sandbox.sh (read-only filesystem,
-# results folder hidden). From Windows start it through WSL: wsl.exe --exec bash <this script> ...
+# results folder hidden). From Windows start it through WSL: wsl.exe --exec bash -lc 'bash <this script> ...' (login shell for ~/.local/bin)
 set -euo pipefail
 if [ "$#" -ne 2 ]; then echo "Usage: $0 <prompt-file> <result-file>" >&2; exit 2; fi
 PROMPT="$1"; RESULT="$2"; MODEL="${FABLE_MODEL:-fable}"

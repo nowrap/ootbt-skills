@@ -204,7 +204,7 @@ Closure-Matrix. Nicht vermischen.
   Linux/WSL nutzt `bubblewrap`, macOS `sandbox-exec`. Vor jedem Lauf muss eine Positivkontrolle
   bestehen und müssen Schreiben, Lesen des Ergebnisordners und Host-Prozessstarts scheitern. Fehlt der Schutz oder gelingt
   eine Probe: Exit 69, der Judge fällt sichtbar aus. Natives Windows hat keinen Judge-Pfad; unter
-  Windows die Runner über `wsl.exe --exec bash …` starten. CLI-eigene Rechte gelten nicht als Schutz.
+  Windows die Runner über `wsl.exe --exec bash -lc '…'` starten (Login-Shell, sonst fehlt `~/.local/bin` mit `claude`, `codex`, `agy` im Suchpfad). CLI-eigene Rechte gelten nicht als Schutz.
 - Prompts liegen außerhalb des Ergebnisordners (der Runner bricht sonst ab); den verborgenen Ordner
   legt `JUDGE_HIDE_DIR` fest, Standard ist der Ordner der Ergebnisdatei.
 - Kein Rückfall auf einen Lauf ohne Sandbox oder ohne Freigaben.
