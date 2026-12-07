@@ -244,7 +244,7 @@ python3 <skill>/lib/validate-report.py --profile ak --title "# AK <AK-ID> — Pr
 ```
 
 **Sandbox statt Prompt-Disziplin.** Die Runner starten jeden Prüfer unter `lib/judge-sandbox.sh`
-(WSL, Linux oder macOS; unter Windows über `wsl.exe --exec bash …`): Dateisystem nur lesend,
+(WSL, Linux oder macOS; unter Windows über `wsl.exe --exec bash -lc '…'`, Login-Shell wegen `~/.local/bin`): Dateisystem nur lesend,
 frisches Wegwerf-Home nur mit Kopien der Login-Dateien, `private/` ausgeblendet, Proben vor jedem
 Lauf. Exit 69 ist ein sichtbarer technischer Ausfall, kein Fachurteil; kein Lauf ohne Sandbox und
 kein Sandbox-Bypass. Gültig ist ein Lauf nur, wenn der Validator terminalen Abschluss, Ergebnistext

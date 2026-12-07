@@ -53,7 +53,8 @@ umstufen.
 
 WSL, Linux oder macOS mit angemeldetem `claude` und `codex` (bei `triple` auch `agy`), Python 3 und Dateisystem-Sandbox
 (`bubblewrap` bzw. `sandbox-exec`). Unter Windows die Runner in WSL starten:
-`wsl.exe --exec bash lib/run-…-judge.sh …`. `lib/judge-sandbox.sh` startet jeden Judge mit
+`wsl.exe --exec bash -lc 'bash lib/run-…-judge.sh …'` (Login-Shell, sonst fehlt `~/.local/bin` mit
+`claude`, `codex`, `agy` im Suchpfad). `lib/judge-sandbox.sh` startet jeden Judge mit
 schreibgeschütztem Dateisystem und einem frischen Wegwerf-Home, das nur Kopien der Login-Dateien
 enthält (keine Konfiguration, Hooks, Plugins, MCP-Server oder Verläufe). Versteckt sind der
 Ergebnisordner, die echten CLI-Ordner und `~/.ssh`; unter Linux laufen Judges in eigenen

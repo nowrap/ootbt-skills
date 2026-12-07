@@ -148,7 +148,8 @@ macOS. The filesystem is read-only apart from a fresh, disposable judge home tha
 the CLI login files only (no config, hooks, plugins, or MCP servers); the other judges' reports, the
 real CLI folders, and `~/.ssh` are hidden; on Linux judges get their own namespaces without `/run`
 (Docker, systemd, D-Bus, WSL interop). A positive control and negative probes run before every run; without a working sandbox the judge fails
-visibly. On Windows, start the judge runners inside WSL (`wsl.exe --exec bash ...`); the Claude and
+visibly. On Windows, start the judge runners inside WSL through a login shell (`wsl.exe --exec bash -lc '...'`; a plain `bash` lacks `~/.local/bin`, where
+`claude`, `codex`, and `agy` usually live); the Claude and
 Codex CLIs must be installed and signed in there.
 
 Claude rotates its refresh token, so a judge refreshing with a copied login would sign out the real

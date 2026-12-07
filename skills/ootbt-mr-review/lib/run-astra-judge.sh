@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Astra judge. Runs inside WSL, Linux or macOS under judge-sandbox.sh (read-only filesystem,
 # results folder hidden) plus Codex's own read-only sandbox. No native Windows path: from
-# Windows start it through WSL: wsl.exe --exec bash <this script> ...
+# Windows start it through WSL: wsl.exe --exec bash -lc 'bash <this script> ...' (login shell for ~/.local/bin)
 set -euo pipefail
 if [ "$#" -ne 3 ]; then echo "Usage: $0 <repo-root> <prompt-file> <result-file>" >&2; exit 2; fi
 REPO="$1"; PROMPT="$2"; RESULT="$3"; MODEL="${ASTRA_MODEL:-}"; MODEL_SELECTOR="latest-codex-catalog"; EFFORT="${ASTRA_REASONING_EFFORT:-max}"
