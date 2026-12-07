@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+import os
 import platform
 import shutil
 import subprocess
@@ -40,6 +42,39 @@ class JudgeSandboxTest(unittest.TestCase):
             self.assertNotEqual(done.returncode, 0)
             self.assertNotIn("secret", done.stdout)
             self.assertEqual(sorted(p.name for p in hide.iterdir()), ["other-judge.md"])
+
+    def claude_login_seen_by_judge(self, token_file: str | None) -> tuple[str, dict]:
+        with tempfile.TemporaryDirectory(dir=Path.home()) as directory:
+            home = Path(directory) / "home"
+            work = Path(directory) / "work"
+            hide = Path(directory) / "reports"
+            for folder in (home / ".claude", work, hide):
+                folder.mkdir(parents=True)
+            original = {"claudeAiOauth": {"accessToken": "a", "refreshToken": "r", "expiresAt": 1}}
+            credentials = home / ".claude" / ".credentials.json"
+            credentials.write_text(json.dumps(original), encoding="utf-8")
+            env = {k: v for k, v in os.environ.items() if k != "CLAUDE_CODE_OAUTH_TOKEN"} | {"HOME": str(home)}
+            if token_file is not None:
+                (home / ".config" / "ootbt-judge").mkdir(parents=True)
+                (home / ".config" / "ootbt-judge" / "claude-oauth-token").write_text(token_file, encoding="utf-8")
+            script = 'printf "%s|" "${CLAUDE_CODE_OAUTH_TOKEN:-}"; cat "$HOME/.claude/.credentials.json" 2>/dev/null || true'
+            done = subprocess.run(
+                ["bash", str(SANDBOX), str(hide), "--", "/bin/sh", "-c", script],
+                cwd=work, capture_output=True, text=True, env=env,
+            )
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertEqual(json.loads(credentials.read_text(encoding="utf-8")), original)
+            token, _, copied = done.stdout.partition("|")
+            return token, json.loads(copied) if copied else {}
+
+    def test_claude_copy_has_no_refresh_token(self) -> None:
+        token, copied = self.claude_login_seen_by_judge(None)
+        self.assertEqual(token, "")
+        self.assertEqual(copied, {"claudeAiOauth": {"accessToken": "a", "expiresAt": 1}})
+
+    def test_claude_setup_token_replaces_the_copy(self) -> None:
+        token, copied = self.claude_login_seen_by_judge("sk-test\n")
+        self.assertEqual((token, copied), ("sk-test", {}))
 
 
 if __name__ == "__main__":

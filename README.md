@@ -151,6 +151,14 @@ real CLI folders, and `~/.ssh` are hidden; on Linux judges get their own namespa
 visibly. On Windows, start the judge runners inside WSL (`wsl.exe --exec bash ...`); the Claude and
 Codex CLIs must be installed and signed in there.
 
+Claude rotates its refresh token, so a judge refreshing with a copied login would sign out the real
+one. Judges therefore never get the Claude refresh token. Recommended: create a long-lived token
+once per host with `claude setup-token` and store it in `~/.config/ootbt-judge/claude-oauth-token`
+(mode 600; other path via `OOTBT_JUDGE_CLAUDE_TOKEN_FILE`, or set `CLAUDE_CODE_OAUTH_TOKEN`).
+Judges then use that token and get no copy of `.claude/.credentials.json`. Without it they get the
+copy minus the refresh token and fail visibly once the access token has expired; any interactive
+`claude` call outside the sandbox renews it.
+
 Model aliases, provider routes, permissions, and canonical model names are checked live. No model
 or provider mentioned in the documentation is guaranteed to exist in another environment.
 Credentials remain in the respective CLI configuration and must never be copied into prompts,

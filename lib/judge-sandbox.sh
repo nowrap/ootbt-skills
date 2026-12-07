@@ -35,6 +35,31 @@ trap cleanup EXIT
 for file in "${LOGIN_FILES[@]}"; do
   if [ -f "$REAL_HOME/$file" ]; then mkdir -p "$JHOME/$(dirname "$file")"; cp -p "$REAL_HOME/$file" "$JHOME/$file"; fi
 done
+# Claude rotates its refresh token: a judge that refreshes with a copied one revokes the real login.
+# Preferred: a long-lived `claude setup-token` token (env or token file); otherwise the copy keeps
+# only the access token and the judge fails visibly once that has expired.
+CLAUDE_TOKEN_FILE="${OOTBT_JUDGE_CLAUDE_TOKEN_FILE:-$REAL_HOME/.config/ootbt-judge/claude-oauth-token}"
+if [ -z "${CLAUDE_CODE_OAUTH_TOKEN:-}" ] && [ -r "$CLAUDE_TOKEN_FILE" ]; then
+  CLAUDE_CODE_OAUTH_TOKEN="$(tr -d '[:space:]' <"$CLAUDE_TOKEN_FILE")"
+fi
+if [ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; then
+  export CLAUDE_CODE_OAUTH_TOKEN; rm -f "$JHOME/.claude/.credentials.json"
+elif [ -f "$JHOME/.claude/.credentials.json" ]; then
+  PY="$(command -v python3 || command -v python || true)"
+  if [ -z "$PY" ] || ! "$PY" - "$JHOME/.claude/.credentials.json" <<'PY'
+import json, sys, time
+path = sys.argv[1]
+data = json.load(open(path, encoding="utf-8"))
+oauth = data.get("claudeAiOauth") or {}
+oauth.pop("refreshToken", None)
+oauth.pop("refreshTokenExpiresAt", None)
+json.dump(data, open(path, "w", encoding="utf-8"))
+if oauth.get("expiresAt", 0) / 1000 < time.time() + 600:
+    print("WARNING: Claude access token expires within 10 minutes and the judge cannot refresh it;"
+          " run claude once outside the sandbox or set up a token with `claude setup-token`", file=sys.stderr)
+PY
+  then rm -f "$JHOME/.claude/.credentials.json"; echo "WARNING: Claude login not passed to the judge (could not strip the refresh token)" >&2; fi
+fi
 
 case "$(uname -s)" in
   Linux)
