@@ -107,6 +107,10 @@ sandbox bypass.
    and quotes unchanged) in the chat: fixed refs, AK matrix, Codex verdict, blind Claude verdict with
    seal hash, audit result, disagreement, test/CI evidence, risk, unknowns, recommendation
    `MERGEN | NACH KORREKTUR | NICHT MERGEN | UNBEKANNT`.
+7. **Clean up.** After the report, once no rerun is pending, delete everything in your own work folder's
+   `subject/` except `MANIFEST.txt` and the MR diff; the code trees often take hundreds of MB and can be
+   rebuilt from the pinned commits. Keep `prompts/`, `reports/` and `audit/`. Never touch other work
+   folders or the user's checkout.
 
 ## Publishing and limits
 

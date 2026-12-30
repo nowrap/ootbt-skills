@@ -115,6 +115,10 @@ Ersatzpfad.
 6. **Ablegen nur auf Auftrag.** Dateien nur nach ausdrücklichem Schreibauftrag neben der Quelle
    ablegen, vorhandene Berichte nie still überschreiben. Interne Arbeits-, Prompt- und Rohdatenpfade
    nie in abgelegte oder veröffentlichte Ergebnisse übernehmen.
+7. **Aufräumen.** Nach dem Ergebnis und ohne ausstehenden Nachlauf in `subject/` des eigenen
+   Arbeitsordners alles bis auf `MANIFEST.txt` löschen; eine Codekopie belegt oft Hunderte MB. War ein
+   Snapshot uncommitteter Änderungen dabei, dessen Diff behalten. `prompts/` und `reports/` bleiben.
+   Fremde Arbeitsordner und den Original-Gegenstand nie anfassen.
 
 ## Fehlergrenzen
 
